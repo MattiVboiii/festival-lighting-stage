@@ -31,8 +31,8 @@ npm test           # Vitest
 
 ## Workflow
 
-1. Create a project from the dashboard.
-2. Inspect the EDM stage in the viewport.
+1. Create a project from the dashboard using Template 1 or the warehouse rave scene.
+2. Inspect the stage or hall in the viewport.
 3. Upload an MP3, WAV, or FLAC file in the music panel. Audio stays on this device.
 4. Analyze the song locally.
 5. Review beats, energy, kicks, vocals, and song sections. Drag section edges to correct boundaries.

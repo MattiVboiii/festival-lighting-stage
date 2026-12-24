@@ -20,7 +20,7 @@ src/
   app/                 Next.js routes
   audio/               Decode, analysis, playback clock, session workflow
   core/                IDs, math, project model, serialization, mutations
-  stage/               Stage domain types and EDM mainstage template
+  stage/               Stage domain types, Template 1 mainstage, warehouse scene
   lighting/            Fixture profiles, inventory, groups, show generation
   storage/             Dexie database, project repository, audio assets
   state/               Zustand stores and autosave
@@ -63,7 +63,7 @@ When a generated show is previewed, fixture pan, tilt, dimmer, color, wash, blin
 
 ## Persistence
 
-Projects are stored as a versioned `fls-project` payload. Schema version 1 projects migrate to version 2, version 2 projects remount the template fixtures under the trusses, and version 3 projects rebuild the mainstage rig so every truss is supported. Audio assets live in a separate IndexedDB table keyed by project.
+Projects are stored as a versioned `fls-project` payload. Schema version 1 projects migrate to version 2, version 2 projects remount the template fixtures under the trusses, and version 3 projects rebuild the mainstage rig so every truss is supported. New projects can start from Template 1, the outdoor EDM mainstage, or Template 2, an indoor warehouse rave hall. Audio assets live in a separate IndexedDB table keyed by project.
 
 ## Coordinate system
 

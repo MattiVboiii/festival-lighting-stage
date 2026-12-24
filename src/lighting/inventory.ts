@@ -1,22 +1,34 @@
 import { createId } from "@/core/ids";
-import type { Vec3 } from "@/core/math";
 import { roundTo, vec3 } from "@/core/math";
 import {
   createInitialGroups,
   getGroupByName,
   groupNameForFixtureType,
 } from "@/lighting/groups";
-import { MOVING_HEAD_CLAMP_HOOK_Y } from "@/lighting/movingHead";
+import {
+  hangYUnderTruss,
+  spreadX,
+  type TemplatePlacement,
+} from "@/lighting/placement";
 import {
   createDefaultFixtureState,
   getProfileByType,
 } from "@/lighting/profiles";
 import type { Fixture, FixtureGroup, FixtureType } from "@/lighting/types";
 import {
+  createWarehousePlacements,
+  WAREHOUSE_FIXTURE_COUNT,
+  WAREHOUSE_FIXTURE_INVENTORY,
+} from "@/lighting/warehousePlacements";
+import {
   EDM_LIGHTING_TRUSSES,
+  EDM_MAINSTAGE_TEMPLATE_ID,
   EDM_TOWER_X,
-  TRUSS_SECTION,
 } from "@/stage/edmMainstage";
+import { WAREHOUSE_RAVE_TEMPLATE_ID } from "@/stage/warehouseRave";
+
+export type { TemplatePlacement };
+export { hangYUnderTruss };
 
 export const FIXTURE_INVENTORY: ReadonlyArray<{
   type: FixtureType;
@@ -35,41 +47,19 @@ export const TOTAL_FIXTURE_COUNT = FIXTURE_INVENTORY.reduce(
   0,
 );
 
-export interface TemplatePlacement {
-  type: FixtureType;
-  name: string;
-  position: Vec3;
-  rotation: Vec3;
-}
-
 const REAR_TRUSS = EDM_LIGHTING_TRUSSES.rear;
 const UPPER_TRUSS = EDM_LIGHTING_TRUSSES.upper;
 const FRONT_TRUSS = EDM_LIGHTING_TRUSSES.front;
 const LEFT_TOWER_INNER_X = -(EDM_TOWER_X - 1.55);
 const RIGHT_TOWER_INNER_X = EDM_TOWER_X - 1.55;
 
-function lerp(start: number, end: number, t: number): number {
-  return start + (end - start) * t;
-}
-
-function spreadX(count: number, width: number): number[] {
-  if (count === 1) {
-    return [0];
+export function createTemplatePlacements(
+  templateId: string = EDM_MAINSTAGE_TEMPLATE_ID,
+): TemplatePlacement[] {
+  if (templateId === WAREHOUSE_RAVE_TEMPLATE_ID) {
+    return createWarehousePlacements();
   }
 
-  return Array.from({ length: count }, (_, index) =>
-    lerp(-width / 2, width / 2, index / (count - 1)),
-  );
-}
-
-export function hangYUnderTruss(trussCenterY: number): number {
-  return roundTo(
-    trussCenterY - TRUSS_SECTION / 2 - MOVING_HEAD_CLAMP_HOOK_Y,
-    3,
-  );
-}
-
-export function createTemplatePlacements(): TemplatePlacement[] {
   const placements: TemplatePlacement[] = [];
   const rearHangY = hangYUnderTruss(REAR_TRUSS.y);
   const upperHangY = hangYUnderTruss(UPPER_TRUSS.y);
@@ -164,10 +154,27 @@ export function createTemplatePlacements(): TemplatePlacement[] {
   return placements;
 }
 
-export function templatePlacementByName(): Map<string, TemplatePlacement> {
+export function templatePlacementByName(
+  templateId: string = EDM_MAINSTAGE_TEMPLATE_ID,
+): Map<string, TemplatePlacement> {
   return new Map(
-    createTemplatePlacements().map((placement) => [placement.name, placement]),
+    createTemplatePlacements(templateId).map((placement) => [
+      placement.name,
+      placement,
+    ]),
   );
+}
+
+export function expectedFixtureCount(templateId: string): number {
+  return templateId === WAREHOUSE_RAVE_TEMPLATE_ID
+    ? WAREHOUSE_FIXTURE_COUNT
+    : TOTAL_FIXTURE_COUNT;
+}
+
+export function fixtureInventoryForTemplate(templateId: string) {
+  return templateId === WAREHOUSE_RAVE_TEMPLATE_ID
+    ? WAREHOUSE_FIXTURE_INVENTORY
+    : FIXTURE_INVENTORY;
 }
 
 export interface InventoryResult {
@@ -175,11 +182,13 @@ export interface InventoryResult {
   groups: FixtureGroup[];
 }
 
-export function createInitialInventory(): InventoryResult {
+export function createInitialInventory(
+  templateId: string = EDM_MAINSTAGE_TEMPLATE_ID,
+): InventoryResult {
   const groups = createInitialGroups();
-  const placements = createTemplatePlacements();
+  const placements = createTemplatePlacements(templateId);
+  const expectedCount = expectedFixtureCount(templateId);
 
-  const expectedCount = TOTAL_FIXTURE_COUNT;
   if (placements.length !== expectedCount) {
     throw new Error(
       `Fixture placement count ${placements.length} does not match inventory ${expectedCount}.`,

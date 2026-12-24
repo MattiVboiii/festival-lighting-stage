@@ -5,6 +5,7 @@ import type { Group } from "three";
 import { registerSceneObject } from "@/renderer/objectRegistry";
 import { LedScreen } from "@/renderer/stage/LedScreen";
 import { TrussMesh } from "@/renderer/stage/TrussMesh";
+import { WarehouseGeometry } from "@/renderer/stage/WarehouseGeometry";
 import { toEulerRadians, toTuple } from "@/renderer/coords";
 import type { StageObject } from "@/stage/types";
 
@@ -79,6 +80,20 @@ function StageGeometry({
 }) {
   switch (object.kind) {
     case "deck":
+      if (object.name.includes("Island")) {
+        return (
+          <group>
+            <mesh>
+              <boxGeometry args={[width, height, depth]} />
+              <meshStandardMaterial color="#3a342c" roughness={0.8} />
+            </mesh>
+            <mesh position={[0, height / 2 + 0.015, 0]}>
+              <boxGeometry args={[width - 0.16, 0.03, depth - 0.16]} />
+              <meshStandardMaterial color="#2a261f" roughness={0.86} />
+            </mesh>
+          </group>
+        );
+      }
       return (
         <group>
           <mesh>
@@ -145,27 +160,62 @@ function StageGeometry({
         height > width && height > depth ? "y" : depth > width ? "z" : "x";
       return <TrussMesh length={length} axis={axis} />;
     }
-    case "pa-wing":
+    case "pa-wing": {
+      const cabinetCount = Math.max(2, Math.round(height / 1.35));
+      const cabinetHeight = Math.min(1.15, (height / cabinetCount) * 0.86);
       return (
         <group>
-          {[-2.6, -1.3, 0, 1.3, 2.6].map((y) => (
-            <mesh key={y} position={[0, y, 0]}>
-              <boxGeometry args={[width, 1.15, depth]} />
-              <meshStandardMaterial {...metalDark} />
-            </mesh>
-          ))}
+          {Array.from({ length: cabinetCount }, (_, index) => {
+            const y =
+              -height / 2 +
+              cabinetHeight / 2 +
+              index * ((height - cabinetHeight) / Math.max(1, cabinetCount - 1));
+            return (
+              <mesh key={index} position={[0, y, 0]}>
+                <boxGeometry args={[width, cabinetHeight, depth]} />
+                <meshStandardMaterial {...metalDark} />
+              </mesh>
+            );
+          })}
         </group>
       );
+    }
     case "ground-element":
       if (object.name.includes("Stair")) {
+        const stepCount = Math.max(4, Math.round(height / 0.28));
+        const rise = height / stepCount;
+        const run = depth / stepCount;
         return (
           <group>
-            {[0, 1, 2, 3].map((step) => (
-              <mesh key={step} position={[0, -height / 2 + 0.18 + step * 0.28, depth / 2 - step * 0.4]}>
-                <boxGeometry args={[width, 0.22, 0.42]} />
+            {Array.from({ length: stepCount }, (_, step) => (
+              <mesh
+                key={step}
+                position={[
+                  0,
+                  -height / 2 + rise / 2 + step * rise,
+                  depth / 2 - run / 2 - step * run,
+                ]}
+              >
+                <boxGeometry args={[width, rise * 0.82, run * 0.92]} />
                 <meshStandardMaterial color="#242830" />
               </mesh>
             ))}
+          </group>
+        );
+      }
+      if (object.name.includes("Barrier")) {
+        return (
+          <group>
+            <mesh>
+              <boxGeometry args={[width, height, depth]} />
+              <meshStandardMaterial color="#8b9098" metalness={0.72} roughness={0.32} />
+            </mesh>
+            <mesh position={[0, height / 2 - 0.08, 0]}>
+              <boxGeometry
+                args={[Math.max(width, 0.08), 0.08, Math.max(depth, 0.08)]}
+              />
+              <meshStandardMaterial color="#c0c5cc" metalness={0.8} roughness={0.25} />
+            </mesh>
           </group>
         );
       }
@@ -174,6 +224,19 @@ function StageGeometry({
           <boxGeometry args={[width, height, depth]} />
           <meshStandardMaterial color="#3a404a" metalness={0.6} roughness={0.4} />
         </mesh>
+      );
+    case "floor":
+    case "wall":
+    case "ceiling":
+    case "pillar":
+    case "prop":
+      return (
+        <WarehouseGeometry
+          object={object}
+          width={width}
+          height={height}
+          depth={depth}
+        />
       );
   }
 }

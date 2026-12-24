@@ -1,7 +1,9 @@
 import { createLightingProject } from "@/core/project/createProject";
 import { hangYUnderTruss, TOTAL_FIXTURE_COUNT } from "@/lighting/inventory";
+import { WAREHOUSE_FIXTURE_COUNT } from "@/lighting/warehousePlacements";
 import { MOVING_HEAD_CLAMP_HOOK_Y } from "@/lighting/movingHead";
 import { TRUSS_SECTION } from "@/stage/edmMainstage";
+import { TEMPLATE_2_ID } from "@/stage/templates";
 import { describe, expect, it } from "vitest";
 
 describe("fixture inventory placement", () => {
@@ -82,6 +84,42 @@ describe("fixture inventory placement", () => {
     )) {
       expect(fixture.position.x).toBeLessThan(rightInner);
       expect(fixture.rotation).toEqual({ x: 0, y: -90, z: 0 });
+    }
+  });
+
+  it("hangs warehouse beams under the hall lighting trusses", () => {
+    const project = createLightingProject("Warehouse Placement", TEMPLATE_2_ID);
+    const rear = project.stage.objects.find(
+      (object) => object.name === "Rear Lighting Truss",
+    );
+    const mid = project.stage.objects.find(
+      (object) => object.name === "Mid Hall Lighting Truss",
+    );
+    const booth = project.stage.objects.find(
+      (object) => object.name === "Booth Lighting Truss",
+    );
+
+    expect(project.fixtures).toHaveLength(WAREHOUSE_FIXTURE_COUNT);
+    expect(rear).toBeDefined();
+    expect(mid).toBeDefined();
+    expect(booth).toBeDefined();
+    if (!rear || !mid || !booth) {
+      return;
+    }
+
+    for (const fixture of project.fixtures) {
+      if (fixture.name.startsWith("Beam Rear")) {
+        expect(fixture.position.y).toBe(hangYUnderTruss(rear.position.y));
+        expect(fixture.position.z).toBe(rear.position.z);
+      }
+      if (fixture.name.startsWith("Beam Mid")) {
+        expect(fixture.position.y).toBe(hangYUnderTruss(mid.position.y));
+        expect(fixture.position.z).toBe(mid.position.z);
+      }
+      if (fixture.name.startsWith("Spot Booth")) {
+        expect(fixture.position.y).toBe(hangYUnderTruss(booth.position.y));
+        expect(fixture.position.z).toBe(booth.position.z);
+      }
     }
   });
 });

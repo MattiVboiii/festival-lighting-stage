@@ -12,12 +12,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function remountTemplateFixtures(fixtures: unknown): unknown {
+function remountTemplateFixtures(
+  fixtures: unknown,
+  templateId: string,
+): unknown {
   if (!Array.isArray(fixtures)) {
     return fixtures;
   }
 
-  const placements = templatePlacementByName();
+  const placements = templatePlacementByName(templateId);
   return fixtures.map((fixture) => {
     if (!isRecord(fixture) || typeof fixture.name !== "string") {
       return fixture;
@@ -55,13 +58,19 @@ function migrateLegacyProject(
   };
 }
 
+function stageTemplateId(value: Record<string, unknown>): string {
+  return isRecord(value.stage) && typeof value.stage.templateId === "string"
+    ? value.stage.templateId
+    : "edm-mainstage";
+}
+
 function migrateHungFixtures(
   value: Record<string, unknown>,
 ): Record<string, unknown> {
   return {
     ...value,
     schemaVersion: PREVIOUS_PROJECT_SCHEMA_VERSION,
-    fixtures: remountTemplateFixtures(value.fixtures),
+    fixtures: remountTemplateFixtures(value.fixtures, stageTemplateId(value)),
   };
 }
 
@@ -78,7 +87,7 @@ function migrateSupportedRig(
     ...value,
     schemaVersion: PROJECT_SCHEMA_VERSION,
     stage,
-    fixtures: remountTemplateFixtures(value.fixtures),
+    fixtures: remountTemplateFixtures(value.fixtures, stageTemplateId(value)),
   };
 }
 

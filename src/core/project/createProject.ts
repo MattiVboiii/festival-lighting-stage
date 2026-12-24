@@ -6,7 +6,11 @@ import {
 } from "@/core/project/types";
 import { createInitialInventory } from "@/lighting/inventory";
 import { FIXTURE_PROFILES } from "@/lighting/profiles";
-import { createEdmMainstage } from "@/stage/edmMainstage";
+import { EDM_MAINSTAGE_TEMPLATE_ID } from "@/stage/edmMainstage";
+import {
+  createStageFromTemplate,
+  isKnownTemplateId,
+} from "@/stage/templates";
 
 function createEmptyShow(): LightingShow {
   return {
@@ -17,9 +21,15 @@ function createEmptyShow(): LightingShow {
   };
 }
 
-export function createLightingProject(name: string): LightingProject {
+export function createLightingProject(
+  name: string,
+  templateId: string = EDM_MAINSTAGE_TEMPLATE_ID,
+): LightingProject {
   const timestamp = nowIso();
-  const inventory = createInitialInventory();
+  const resolvedTemplateId = isKnownTemplateId(templateId)
+    ? templateId
+    : EDM_MAINSTAGE_TEMPLATE_ID;
+  const inventory = createInitialInventory(resolvedTemplateId);
 
   return {
     schemaVersion: PROJECT_SCHEMA_VERSION,
@@ -27,7 +37,7 @@ export function createLightingProject(name: string): LightingProject {
     name: name.trim() || "Untitled Project",
     createdAt: timestamp,
     updatedAt: timestamp,
-    stage: createEdmMainstage(),
+    stage: createStageFromTemplate(resolvedTemplateId),
     fixtures: inventory.fixtures,
     groups: inventory.groups,
     profiles: FIXTURE_PROFILES.map((profile) => ({

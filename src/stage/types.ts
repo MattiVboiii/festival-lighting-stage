@@ -8,7 +8,12 @@ export type StageObjectKind =
   | "tower"
   | "truss"
   | "ground-element"
-  | "pa-wing";
+  | "pa-wing"
+  | "floor"
+  | "wall"
+  | "ceiling"
+  | "pillar"
+  | "prop";
 
 export interface StageObject {
   id: string;

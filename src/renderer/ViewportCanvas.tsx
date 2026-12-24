@@ -21,7 +21,7 @@ export function ViewportCanvas() {
         ],
         fov: 46,
         near: 0.1,
-        far: 200,
+        far: 400,
       }}
       onPointerMissed={() => {
         clear();

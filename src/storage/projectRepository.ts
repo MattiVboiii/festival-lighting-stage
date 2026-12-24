@@ -70,8 +70,11 @@ export async function saveProject(project: LightingProject): Promise<LightingPro
   }
 }
 
-export async function createAndSaveProject(name: string): Promise<LightingProject> {
-  const project = createLightingProject(name);
+export async function createAndSaveProject(
+  name: string,
+  templateId?: string,
+): Promise<LightingProject> {
+  const project = createLightingProject(name, templateId);
   return saveProject(project);
 }
 

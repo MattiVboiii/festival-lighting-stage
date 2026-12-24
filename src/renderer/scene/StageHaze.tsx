@@ -6,6 +6,7 @@ import {
   MAX_HAZE_LIGHTS,
   updateHazeLightSamples,
 } from "@/renderer/scene/hazeLights";
+import { getStageTemplate } from "@/stage/templates";
 import { useProjectStore } from "@/state/projectStore";
 import { useViewportStore } from "@/state/viewportStore";
 import { useFrame } from "@react-three/fiber";
@@ -123,15 +124,6 @@ void main() {
 }
 `;
 
-const BOX_MIN = new THREE.Vector3(-24, 0.05, -20);
-const BOX_MAX = new THREE.Vector3(24, 19.5, 12);
-const BOX_SIZE = new THREE.Vector3().subVectors(BOX_MAX, BOX_MIN);
-const BOX_CENTER: [number, number, number] = [
-  (BOX_MIN.x + BOX_MAX.x) * 0.5,
-  (BOX_MIN.y + BOX_MAX.y) * 0.5,
-  (BOX_MIN.z + BOX_MAX.z) * 0.5,
-];
-
 export function StageHaze() {
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const showHaze = useViewportStore((state) => state.showHaze);
@@ -141,15 +133,49 @@ export function StageHaze() {
   const profiles = useProjectStore(
     (state) => state.project?.profiles ?? EMPTY_PROFILES,
   );
+  const templateId = useProjectStore(
+    (state) => state.project?.stage.templateId ?? "edm-mainstage",
+  );
+  const environment = getStageTemplate(templateId).environment;
+  const boxMin = useMemo(
+    () =>
+      new THREE.Vector3(
+        environment.hazeMin.x,
+        environment.hazeMin.y,
+        environment.hazeMin.z,
+      ),
+    [environment.hazeMin.x, environment.hazeMin.y, environment.hazeMin.z],
+  );
+  const boxMax = useMemo(
+    () =>
+      new THREE.Vector3(
+        environment.hazeMax.x,
+        environment.hazeMax.y,
+        environment.hazeMax.z,
+      ),
+    [environment.hazeMax.x, environment.hazeMax.y, environment.hazeMax.z],
+  );
+  const boxSize = useMemo(
+    () => new THREE.Vector3().subVectors(boxMax, boxMin),
+    [boxMax, boxMin],
+  );
+  const boxCenter = useMemo<[number, number, number]>(
+    () => [
+      (boxMin.x + boxMax.x) * 0.5,
+      (boxMin.y + boxMax.y) * 0.5,
+      (boxMin.z + boxMax.z) * 0.5,
+    ],
+    [boxMin, boxMax],
+  );
   const samples = useMemo(() => createHazeLightSamples(), []);
 
   const uniforms = useMemo(
     () => ({
       uCamPos: { value: new THREE.Vector3() },
-      uBoxMin: { value: BOX_MIN.clone() },
-      uBoxMax: { value: BOX_MAX.clone() },
-      uFogColor: { value: new THREE.Color("#8ea0b8") },
-      uDensity: { value: 0.12 },
+      uBoxMin: { value: boxMin.clone() },
+      uBoxMax: { value: boxMax.clone() },
+      uFogColor: { value: new THREE.Color(environment.fogColor) },
+      uDensity: { value: environment.hazeDensity },
       uTime: { value: 0 },
       uLightCount: { value: 0 },
       uLightPos: { value: samples.map((sample) => sample.position) },
@@ -159,7 +185,7 @@ export function StageHaze() {
       uLightCosOuter: { value: samples.map((sample) => sample.cosOuter) },
       uLightCosInner: { value: samples.map((sample) => sample.cosInner) },
     }),
-    [samples],
+    [samples, boxMin, boxMax, environment.fogColor, environment.hazeDensity],
   );
 
   useFrame(({ camera, clock }) => {
@@ -169,6 +195,8 @@ export function StageHaze() {
     }
     const lightCount = updateHazeLightSamples(samples, fixtures, profiles);
     material.uniforms.uCamPos.value.copy(camera.position);
+    material.uniforms.uBoxMin.value.copy(boxMin);
+    material.uniforms.uBoxMax.value.copy(boxMax);
     material.uniforms.uTime.value = clock.elapsedTime;
     material.uniforms.uLightCount.value = lightCount;
     for (let index = 0; index < MAX_HAZE_LIGHTS; index += 1) {
@@ -187,8 +215,8 @@ export function StageHaze() {
   }
 
   return (
-    <mesh position={BOX_CENTER} raycast={() => undefined} renderOrder={2}>
-      <boxGeometry args={[BOX_SIZE.x, BOX_SIZE.y, BOX_SIZE.z]} />
+    <mesh position={boxCenter} raycast={() => undefined} renderOrder={2}>
+      <boxGeometry args={[boxSize.x, boxSize.y, boxSize.z]} />
       <shaderMaterial
         ref={materialRef}
         uniforms={uniforms}

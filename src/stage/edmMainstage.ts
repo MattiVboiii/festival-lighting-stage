@@ -1,6 +1,10 @@
 import { createId } from "@/core/ids";
-import { UNIT_SCALE, vec3 } from "@/core/math";
-import type { Stage, StageObject, StageObjectKind } from "@/stage/types";
+import { vec3 } from "@/core/math";
+import {
+  createStageObject,
+  type StageBlueprint,
+} from "@/stage/blueprint";
+import type { Stage } from "@/stage/types";
 
 export const EDM_MAINSTAGE_TEMPLATE_ID = "edm-mainstage";
 
@@ -29,13 +33,7 @@ export const EDM_LIGHTING_TRUSSES = {
   front: { y: 11.9, z: EDM_FRONT_TRUSS_Z },
 } as const;
 
-export interface StageBlueprint {
-  name: string;
-  kind: StageObjectKind;
-  position: ReturnType<typeof vec3>;
-  size: ReturnType<typeof vec3>;
-  rotation?: ReturnType<typeof vec3>;
-}
+export type { StageBlueprint };
 
 export const EDM_MAINSTAGE_BLUEPRINT: StageBlueprint[] = [
   {
@@ -197,19 +195,6 @@ export const EDM_MAINSTAGE_BLUEPRINT: StageBlueprint[] = [
     size: vec3(2.4, 1.4, 2.2),
   },
 ];
-
-function createStageObject(spec: StageBlueprint): StageObject {
-  return {
-    id: createId("stg"),
-    name: spec.name,
-    kind: spec.kind,
-    position: spec.position,
-    rotation: spec.rotation ?? vec3(0, 0, 0),
-    scale: { ...UNIT_SCALE },
-    size: spec.size,
-    visible: true,
-  };
-}
 
 export function createEdmMainstage(): Stage {
   return {

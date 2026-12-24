@@ -24,6 +24,11 @@ const STAGE_KINDS = new Set([
   "truss",
   "ground-element",
   "pa-wing",
+  "floor",
+  "wall",
+  "ceiling",
+  "pillar",
+  "prop",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {

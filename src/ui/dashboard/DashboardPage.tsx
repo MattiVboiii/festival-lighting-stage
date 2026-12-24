@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { FolderOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import type { ProjectSummary } from "@/core/project/types";
+import {
+  DEFAULT_CREATE_TEMPLATE_ID,
+  getStageTemplate,
+  STAGE_TEMPLATES,
+} from "@/stage/templates";
 import { toErrorMessage } from "@/storage/errors";
 import {
   createAndSaveProject,
@@ -13,6 +15,9 @@ import {
 } from "@/storage/projectRepository";
 import { ConfirmDialog } from "@/ui/dashboard/ConfirmDialog";
 import { formatDateTime } from "@/ui/shared/formatDate";
+import { FolderOpen, Pencil, Plus, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 export function DashboardPage() {
   const router = useRouter();
@@ -20,7 +25,10 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [newName, setNewName] = useState("Mainstage Show");
+  const [templateId, setTemplateId] = useState(DEFAULT_CREATE_TEMPLATE_ID);
+  const [newName, setNewName] = useState(
+    () => getStageTemplate(DEFAULT_CREATE_TEMPLATE_ID).defaultProjectName,
+  );
   const [renameId, setRenameId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -66,7 +74,7 @@ export function DashboardPage() {
   const handleCreate = async () => {
     setCreating(true);
     try {
-      const project = await createAndSaveProject(newName);
+      const project = await createAndSaveProject(newName, templateId);
       router.push(`/editor/${project.id}`);
     } catch (caught) {
       setError(toErrorMessage(caught));
@@ -108,7 +116,9 @@ export function DashboardPage() {
             FLS
           </div>
           <div>
-            <div className="text-xs font-semibold tracking-wide">Festival Lighting Studio</div>
+            <div className="text-xs font-semibold tracking-wide">
+              Festival Lighting Studio
+            </div>
             <div className="text-[10px] uppercase tracking-[0.16em] text-zinc-500">
               Project Dashboard
             </div>
@@ -120,6 +130,43 @@ export function DashboardPage() {
         <section className="rounded-sm border border-zinc-800 bg-[#14171c] p-3">
           <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
             New Project
+          </div>
+          <div className="mb-3 grid gap-2 sm:grid-cols-2">
+            {STAGE_TEMPLATES.map((template) => {
+              const selected = template.id === templateId;
+              return (
+                <button
+                  key={template.id}
+                  type="button"
+                  onClick={() => {
+                    setTemplateId(template.id);
+                    setNewName((current) => {
+                      const previousDefault =
+                        getStageTemplate(templateId).defaultProjectName;
+                      return current === previousDefault ||
+                        current.trim().length === 0
+                        ? template.defaultProjectName
+                        : current;
+                    });
+                  }}
+                  className={`rounded-sm border px-3 py-2 text-left ${
+                    selected
+                      ? "border-amber-500/80 bg-amber-500/10"
+                      : "border-zinc-700 bg-[#101318] hover:border-zinc-500"
+                  }`}
+                >
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-400">
+                    {template.label}
+                  </div>
+                  <div className="text-sm font-medium text-zinc-100">
+                    {template.name}
+                  </div>
+                  <p className="mt-1 text-[11px] leading-4 text-zinc-500">
+                    {template.description}
+                  </p>
+                </button>
+              );
+            })}
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -158,8 +205,8 @@ export function DashboardPage() {
               <FolderOpen className="text-zinc-600" size={28} />
               <div className="text-sm text-zinc-300">No projects yet</div>
               <p className="max-w-sm text-xs leading-5 text-zinc-500">
-                Create a project to load the EDM mainstage, fixture inventory, and editor
-                workspace. Projects are stored locally in this browser.
+                Create a project from Template 1 or the warehouse rave scene.
+                Projects are stored locally in this browser.
               </p>
             </div>
           ) : (
@@ -174,7 +221,9 @@ export function DashboardPage() {
                       <div className="flex items-center gap-2">
                         <input
                           value={renameValue}
-                          onChange={(event) => setRenameValue(event.target.value)}
+                          onChange={(event) =>
+                            setRenameValue(event.target.value)
+                          }
                           className="h-7 rounded-sm border border-zinc-700 bg-[#0f1217] px-2 text-sm outline-none"
                         />
                         <button
@@ -194,9 +243,12 @@ export function DashboardPage() {
                       </div>
                     ) : (
                       <>
-                        <div className="text-sm font-medium text-zinc-100">{project.name}</div>
+                        <div className="text-sm font-medium text-zinc-100">
+                          {project.name}
+                        </div>
                         <div className="text-[11px] text-zinc-500">
-                          {project.fixtureCount} fixtures · Modified {formatDateTime(project.updatedAt)}
+                          {project.fixtureCount} fixtures · Modified{" "}
+                          {formatDateTime(project.updatedAt)}
                         </div>
                       </>
                     )}
