@@ -10,8 +10,8 @@ import type { StageObject } from "@/stage/types";
 
 const deckMaterial = {
   color: "#1b1e24",
-  metalness: 0.25,
-  roughness: 0.72,
+  metalness: 0.32,
+  roughness: 0.58,
 };
 
 const metalDark = {
@@ -141,7 +141,8 @@ function StageGeometry({
       );
     case "truss": {
       const length = Math.max(width, height, depth);
-      const axis = height > width && height > depth ? "y" : "x";
+      const axis =
+        height > width && height > depth ? "y" : depth > width ? "z" : "x";
       return <TrussMesh length={length} axis={axis} />;
     }
     case "pa-wing":

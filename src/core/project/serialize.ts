@@ -1,12 +1,18 @@
+import { migrateProjectData } from "@/core/project/migrate";
 import {
+  HUNG_FIXTURE_SCHEMA_VERSION,
+  LEGACY_PROJECT_SCHEMA_VERSION,
+  PREVIOUS_PROJECT_SCHEMA_VERSION,
   PROJECT_FORMAT,
   PROJECT_SCHEMA_VERSION,
   type LightingProject,
   type ProjectSummary,
   type SerializedProject,
 } from "@/core/project/types";
-import { migrateProjectData } from "@/core/project/migrate";
-import { validateLightingProject, type ValidationResult } from "@/core/project/validate";
+import {
+  validateLightingProject,
+  type ValidationResult,
+} from "@/core/project/validate";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -30,10 +36,18 @@ export function deserializeProject(value: unknown): ValidationResult {
   }
 
   if (value.format !== PROJECT_FORMAT) {
-    return { ok: false, error: "File is not a Festival Lighting Studio project." };
+    return {
+      ok: false,
+      error: "File is not a Festival Lighting Studio project.",
+    };
   }
 
-  if (value.schemaVersion !== PROJECT_SCHEMA_VERSION && value.schemaVersion !== 1) {
+  if (
+    value.schemaVersion !== PROJECT_SCHEMA_VERSION &&
+    value.schemaVersion !== LEGACY_PROJECT_SCHEMA_VERSION &&
+    value.schemaVersion !== HUNG_FIXTURE_SCHEMA_VERSION &&
+    value.schemaVersion !== PREVIOUS_PROJECT_SCHEMA_VERSION
+  ) {
     return {
       ok: false,
       error: `Unsupported project schema version: ${String(value.schemaVersion)}.`,

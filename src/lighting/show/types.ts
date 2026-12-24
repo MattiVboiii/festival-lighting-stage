@@ -1,7 +1,8 @@
 import type { Rgb } from "@/core/math";
+import type { SongSectionKind } from "@/audio/types";
 import type { FixtureType } from "@/lighting/types";
 
-export const SHOW_SCHEMA_VERSION = 1;
+export const SHOW_SCHEMA_VERSION = 2;
 
 export type LightingEffectType =
   | "circle"
@@ -63,6 +64,19 @@ export interface ShowGenerationSettings {
   colorVariance: number;
 }
 
+export interface ShowEnergyCurve {
+  hopSeconds: number;
+  values: number[];
+}
+
+export interface ShowSectionFeel {
+  kind: SongSectionKind;
+  startSeconds: number;
+  endSeconds: number;
+  pulseAmount: number;
+  energyFollow: number;
+}
+
 export interface GeneratedLightingShow {
   schemaVersion: number;
   seed: number;
@@ -72,6 +86,11 @@ export interface GeneratedLightingShow {
   settings: ShowGenerationSettings;
   fixtureGroups: ShowFixtureGroupAssignment[];
   effects: LightingEffect[];
+  bpm?: number;
+  beatTimes?: number[];
+  sectionFeels?: ShowSectionFeel[];
+  energy?: ShowEnergyCurve;
+  lowEnergy?: ShowEnergyCurve;
 }
 
 export const DEFAULT_SHOW_SETTINGS: ShowGenerationSettings = {

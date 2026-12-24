@@ -2,10 +2,11 @@
 
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { TRUSS_CHORD_RADIUS, TRUSS_SECTION } from "@/stage/edmMainstage";
 
-const CHORD_RADIUS = 0.028;
+const CHORD_RADIUS = TRUSS_CHORD_RADIUS;
 const BRACE_RADIUS = 0.016;
-const SECTION = 0.45;
+const SECTION = TRUSS_SECTION;
 const BAY = 0.5;
 
 const metalMaterial = new THREE.MeshStandardMaterial({

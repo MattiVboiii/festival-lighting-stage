@@ -4,7 +4,32 @@ import type { Stage, StageObject, StageObjectKind } from "@/stage/types";
 
 export const EDM_MAINSTAGE_TEMPLATE_ID = "edm-mainstage";
 
-interface StageSpec {
+export const TRUSS_SECTION = 0.45;
+export const TRUSS_CHORD_RADIUS = 0.028;
+
+export const EDM_DECK_TOP = 2;
+export const EDM_ROOF_Y = 15.7;
+export const EDM_TOWER_X = 12.6;
+export const EDM_TOWER_Z = 1.8;
+export const EDM_FRONT_TRUSS_Z = -6.4;
+export const EDM_REAR_TRUSS_Z = 4.35;
+export const EDM_MID_TRUSS_Z = -1.6;
+
+const UPRIGHT_HEIGHT = EDM_ROOF_Y - EDM_DECK_TOP;
+const UPRIGHT_Y = EDM_DECK_TOP + UPRIGHT_HEIGHT / 2;
+const ROOF_SPAN = EDM_TOWER_X * 2;
+const ROOF_RAIL_LENGTH = EDM_REAR_TRUSS_Z - EDM_FRONT_TRUSS_Z;
+const ROOF_RAIL_Z = (EDM_FRONT_TRUSS_Z + EDM_REAR_TRUSS_Z) / 2;
+const MID_SUPPORT_HEIGHT = 13.6 - EDM_DECK_TOP;
+const MID_SUPPORT_Y = EDM_DECK_TOP + MID_SUPPORT_HEIGHT / 2;
+
+export const EDM_LIGHTING_TRUSSES = {
+  rear: { y: 12.9, z: EDM_REAR_TRUSS_Z },
+  upper: { y: EDM_ROOF_Y, z: EDM_TOWER_Z },
+  front: { y: 11.9, z: EDM_FRONT_TRUSS_Z },
+} as const;
+
+export interface StageBlueprint {
   name: string;
   kind: StageObjectKind;
   position: ReturnType<typeof vec3>;
@@ -12,7 +37,7 @@ interface StageSpec {
   rotation?: ReturnType<typeof vec3>;
 }
 
-const STAGE_SPECS: StageSpec[] = [
+export const EDM_MAINSTAGE_BLUEPRINT: StageBlueprint[] = [
   {
     name: "Main Deck",
     kind: "deck",
@@ -48,50 +73,98 @@ const STAGE_SPECS: StageSpec[] = [
   {
     name: "Left Stage Tower",
     kind: "tower",
-    position: vec3(-12.6, 8.1, 1.8),
-    size: vec3(2.6, 12.2, 2.6),
+    position: vec3(-EDM_TOWER_X, UPRIGHT_Y, EDM_TOWER_Z),
+    size: vec3(2.6, UPRIGHT_HEIGHT, 2.6),
   },
   {
     name: "Right Stage Tower",
     kind: "tower",
-    position: vec3(12.6, 8.1, 1.8),
-    size: vec3(2.6, 12.2, 2.6),
+    position: vec3(EDM_TOWER_X, UPRIGHT_Y, EDM_TOWER_Z),
+    size: vec3(2.6, UPRIGHT_HEIGHT, 2.6),
   },
   {
     name: "Upper Roof Truss",
     kind: "truss",
-    position: vec3(0, 15.7, 0.4),
-    size: vec3(24.5, 0.5, 0.5),
+    position: vec3(0, EDM_ROOF_Y, EDM_TOWER_Z),
+    size: vec3(ROOF_SPAN, 0.5, 0.5),
+  },
+  {
+    name: "Front Roof Truss",
+    kind: "truss",
+    position: vec3(0, EDM_ROOF_Y, EDM_FRONT_TRUSS_Z),
+    size: vec3(ROOF_SPAN, 0.5, 0.5),
+  },
+  {
+    name: "Rear Roof Truss",
+    kind: "truss",
+    position: vec3(0, EDM_ROOF_Y, EDM_REAR_TRUSS_Z),
+    size: vec3(ROOF_SPAN, 0.5, 0.5),
+  },
+  {
+    name: "Left Roof Rail",
+    kind: "truss",
+    position: vec3(-EDM_TOWER_X, EDM_ROOF_Y, ROOF_RAIL_Z),
+    size: vec3(0.5, 0.5, ROOF_RAIL_LENGTH),
+  },
+  {
+    name: "Right Roof Rail",
+    kind: "truss",
+    position: vec3(EDM_TOWER_X, EDM_ROOF_Y, ROOF_RAIL_Z),
+    size: vec3(0.5, 0.5, ROOF_RAIL_LENGTH),
   },
   {
     name: "Front Lighting Truss",
     kind: "truss",
-    position: vec3(0, 11.9, -6.4),
-    size: vec3(26.5, 0.5, 0.5),
+    position: vec3(0, EDM_LIGHTING_TRUSSES.front.y, EDM_FRONT_TRUSS_Z),
+    size: vec3(ROOF_SPAN, 0.5, 0.5),
   },
   {
     name: "Rear Lighting Truss",
     kind: "truss",
-    position: vec3(0, 12.9, 4.35),
-    size: vec3(24.0, 0.5, 0.5),
+    position: vec3(0, EDM_LIGHTING_TRUSSES.rear.y, EDM_REAR_TRUSS_Z),
+    size: vec3(ROOF_SPAN, 0.5, 0.5),
   },
   {
     name: "Mid Lighting Truss",
     kind: "truss",
-    position: vec3(0, 13.6, -1.6),
+    position: vec3(0, 13.6, EDM_MID_TRUSS_Z),
     size: vec3(22.0, 0.5, 0.5),
   },
   {
     name: "Left Vertical Truss",
     kind: "truss",
-    position: vec3(-13.4, 8.0, -6.4),
-    size: vec3(0.5, 12.0, 0.5),
+    position: vec3(-EDM_TOWER_X, UPRIGHT_Y, EDM_FRONT_TRUSS_Z),
+    size: vec3(0.5, UPRIGHT_HEIGHT, 0.5),
   },
   {
     name: "Right Vertical Truss",
     kind: "truss",
-    position: vec3(13.4, 8.0, -6.4),
-    size: vec3(0.5, 12.0, 0.5),
+    position: vec3(EDM_TOWER_X, UPRIGHT_Y, EDM_FRONT_TRUSS_Z),
+    size: vec3(0.5, UPRIGHT_HEIGHT, 0.5),
+  },
+  {
+    name: "Left Rear Truss",
+    kind: "truss",
+    position: vec3(-EDM_TOWER_X, UPRIGHT_Y, EDM_REAR_TRUSS_Z),
+    size: vec3(0.5, UPRIGHT_HEIGHT, 0.5),
+  },
+  {
+    name: "Right Rear Truss",
+    kind: "truss",
+    position: vec3(EDM_TOWER_X, UPRIGHT_Y, EDM_REAR_TRUSS_Z),
+    size: vec3(0.5, UPRIGHT_HEIGHT, 0.5),
+  },
+  {
+    name: "Left Mid Support",
+    kind: "truss",
+    position: vec3(-11, MID_SUPPORT_Y, EDM_MID_TRUSS_Z),
+    size: vec3(0.5, MID_SUPPORT_HEIGHT, 0.5),
+  },
+  {
+    name: "Right Mid Support",
+    kind: "truss",
+    position: vec3(11, MID_SUPPORT_Y, EDM_MID_TRUSS_Z),
+    size: vec3(0.5, MID_SUPPORT_HEIGHT, 0.5),
   },
   {
     name: "Left PA Wing",
@@ -125,7 +198,7 @@ const STAGE_SPECS: StageSpec[] = [
   },
 ];
 
-function createStageObject(spec: StageSpec): StageObject {
+function createStageObject(spec: StageBlueprint): StageObject {
   return {
     id: createId("stg"),
     name: spec.name,
@@ -143,6 +216,34 @@ export function createEdmMainstage(): Stage {
     id: createId("stage"),
     name: "EDM Mainstage",
     templateId: EDM_MAINSTAGE_TEMPLATE_ID,
-    objects: STAGE_SPECS.map(createStageObject),
+    objects: EDM_MAINSTAGE_BLUEPRINT.map(createStageObject),
   };
+}
+
+export function applyEdmMainstageRig(stage: Stage): Stage {
+  if (stage.templateId !== EDM_MAINSTAGE_TEMPLATE_ID) {
+    return stage;
+  }
+
+  const objects = [...stage.objects];
+  for (const spec of EDM_MAINSTAGE_BLUEPRINT) {
+    const index = objects.findIndex((object) => object.name === spec.name);
+    if (index >= 0) {
+      const current = objects[index];
+      if (!current) {
+        continue;
+      }
+      objects[index] = {
+        ...current,
+        kind: spec.kind,
+        position: spec.position,
+        rotation: spec.rotation ?? vec3(0, 0, 0),
+        size: spec.size,
+      };
+      continue;
+    }
+    objects.push(createStageObject(spec));
+  }
+
+  return { ...stage, objects };
 }

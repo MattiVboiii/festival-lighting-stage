@@ -18,6 +18,12 @@ function resolveState(fixture: Fixture): FixtureState {
   return getLiveFixtureState(fixture.id) ?? fixture.state;
 }
 
+const housing = {
+  color: "#14181e",
+  metalness: 0.72,
+  roughness: 0.32,
+};
+
 export function StaticFixture({ fixture, profile, showBeam }: StaticFixtureProps) {
   const groupRef = useRef<Group>(null);
   const initial = resolveState(fixture);
@@ -26,7 +32,7 @@ export function StaticFixture({ fixture, profile, showBeam }: StaticFixtureProps
   useFrame(() => {
     const state = resolveState(fixture);
     const nextColor = rgbToHex(state.color.r, state.color.g, state.color.b);
-    const intensity = 0.25 + state.dimmer * 1.6;
+    const intensity = 0.4 + state.dimmer * 2.6;
     groupRef.current?.traverse((object) => {
       const material = (object as { material?: MeshStandardMaterial }).material;
       if (!material || !("emissive" in material)) {
@@ -35,13 +41,10 @@ export function StaticFixture({ fixture, profile, showBeam }: StaticFixtureProps
       if (material.emissiveIntensity === undefined) {
         return;
       }
-      if (material.emissive.getHex() === 0 && material.color.getHex() === 0x1b1e24) {
-        return;
-      }
       if (material.toneMapped === false) {
         material.color.set(nextColor);
         material.emissive.set(nextColor);
-        material.emissiveIntensity = fixture.type === "strobe" ? intensity + 0.4 : intensity;
+        material.emissiveIntensity = fixture.type === "strobe" ? intensity + 0.55 : intensity;
       }
     });
   });
@@ -50,20 +53,42 @@ export function StaticFixture({ fixture, profile, showBeam }: StaticFixtureProps
     return (
       <group ref={groupRef}>
         <mesh>
-          <boxGeometry args={[1.15, 0.12, 0.14]} />
-          <meshStandardMaterial color="#1b1e24" metalness={0.5} roughness={0.4} />
+          <boxGeometry args={[1.22, 0.13, 0.16]} />
+          <meshStandardMaterial {...housing} />
         </mesh>
-        {Array.from({ length: 8 }, (_, index) => (
-          <mesh key={index} position={[-0.48 + index * 0.137, 0, 0.08]}>
-            <boxGeometry args={[0.1, 0.07, 0.03]} />
+        <mesh position={[0, 0.075, 0]}>
+          <boxGeometry args={[1.18, 0.02, 0.12]} />
+          <meshStandardMaterial color="#2a313a" metalness={0.65} roughness={0.35} />
+        </mesh>
+        {[-0.62, 0.62].map((x) => (
+          <mesh key={x} position={[x, 0, 0]}>
+            <boxGeometry args={[0.05, 0.15, 0.18]} />
+            <meshStandardMaterial color="#0d1014" metalness={0.5} roughness={0.4} />
+          </mesh>
+        ))}
+        {Array.from({ length: 12 }, (_, index) => (
+          <mesh key={index} position={[-0.5 + index * 0.091, 0, 0.085]}>
+            <boxGeometry args={[0.07, 0.075, 0.028]} />
             <meshStandardMaterial
               color={color}
               emissive={color}
-              emissiveIntensity={0.25 + initial.dimmer * 1.6}
+              emissiveIntensity={0.28 + initial.dimmer * 2.1}
               toneMapped={false}
             />
           </mesh>
         ))}
+        <mesh position={[0, 0, 0.1]}>
+          <planeGeometry args={[1.08, 0.09]} />
+          <meshStandardMaterial
+            color={color}
+            emissive={color}
+            emissiveIntensity={0.2 + initial.dimmer * 1.4}
+            transparent
+            opacity={0.35}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
         {showBeam ? (
           <group position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]}>
             <BeamCone type={fixture.type} fixtureId={fixture.id} fallbackState={fixture.state} beamAngle={profile.beamAngle} />
@@ -77,24 +102,34 @@ export function StaticFixture({ fixture, profile, showBeam }: StaticFixtureProps
     return (
       <group ref={groupRef}>
         <mesh>
-          <boxGeometry args={[0.72, 0.42, 0.16]} />
-          <meshStandardMaterial color="#1a1c20" metalness={0.45} roughness={0.42} />
+          <boxGeometry args={[0.78, 0.46, 0.18]} />
+          <meshStandardMaterial {...housing} />
+        </mesh>
+        <mesh position={[0, 0, -0.1]}>
+          <boxGeometry args={[0.7, 0.4, 0.04]} />
+          <meshStandardMaterial color="#2a2418" metalness={0.55} roughness={0.4} />
         </mesh>
         {[
-          [-0.16, 0.09],
-          [0.16, 0.09],
-          [-0.16, -0.09],
-          [0.16, -0.09],
+          [-0.17, 0.1],
+          [0.17, 0.1],
+          [-0.17, -0.1],
+          [0.17, -0.1],
         ].map(([x, y]) => (
-          <mesh key={`${x}-${y}`} position={[x, y, 0.1]}>
-            <circleGeometry args={[0.09, 16]} />
-            <meshStandardMaterial
-              color={color}
-              emissive={color}
-              emissiveIntensity={0.25 + initial.dimmer * 1.6}
-              toneMapped={false}
-            />
-          </mesh>
+          <group key={`${x}-${y}`} position={[x, y, 0.08]}>
+            <mesh rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.1, 0.07, 0.08, 16]} />
+              <meshStandardMaterial color="#3a3324" metalness={0.7} roughness={0.28} />
+            </mesh>
+            <mesh position={[0, 0, 0.045]}>
+              <circleGeometry args={[0.078, 20]} />
+              <meshStandardMaterial
+                color={color}
+                emissive={color}
+                emissiveIntensity={0.28 + initial.dimmer * 2.1}
+                toneMapped={false}
+              />
+            </mesh>
+          </group>
         ))}
         {showBeam ? (
           <group position={[0, 0, 0.14]} rotation={[Math.PI / 2, 0, 0]}>
@@ -108,15 +143,33 @@ export function StaticFixture({ fixture, profile, showBeam }: StaticFixtureProps
   return (
     <group ref={groupRef}>
       <mesh>
-        <boxGeometry args={[0.55, 0.28, 0.18]} />
-        <meshStandardMaterial color="#d8dbe0" metalness={0.35} roughness={0.4} />
+        <boxGeometry args={[0.6, 0.3, 0.2]} />
+        <meshStandardMaterial color="#cfd3d8" metalness={0.48} roughness={0.32} />
       </mesh>
-      <mesh position={[0, 0, 0.1]}>
-        <planeGeometry args={[0.46, 0.2]} />
+      <mesh position={[0, 0, -0.11]}>
+        <boxGeometry args={[0.52, 0.24, 0.04]} />
+        <meshStandardMaterial color="#8d939c" metalness={0.6} roughness={0.3} />
+      </mesh>
+      {[-0.16, 0, 0.16].map((x) => (
+        <mesh key={x} position={[x, 0, 0.11]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.045, 0.045, 0.18, 12]} />
+          <meshStandardMaterial
+            color={color}
+            emissive={color}
+            emissiveIntensity={0.28 + initial.dimmer * 2.1 + 0.55}
+            toneMapped={false}
+          />
+        </mesh>
+      ))}
+      <mesh position={[0, 0, 0.12]}>
+        <planeGeometry args={[0.5, 0.22]} />
         <meshStandardMaterial
           color={color}
           emissive={color}
-          emissiveIntensity={0.25 + initial.dimmer * 1.6 + 0.4}
+          emissiveIntensity={0.28 + initial.dimmer * 2.1 + 0.55}
+          transparent
+          opacity={0.45}
+          depthWrite={false}
           toneMapped={false}
         />
       </mesh>

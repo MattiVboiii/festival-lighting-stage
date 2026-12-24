@@ -1,5 +1,15 @@
 import { clamp, clamp01, type Rgb } from "@/core/math";
-import type { GeneratedLightingShow, LightingEffect, ShowGenerationSettings } from "@/lighting/show/types";
+import {
+  beatEnvelope,
+  lastBeatIndex,
+  sampleShowCurve,
+  sectionFeelAt,
+} from "@/lighting/show/beatSync";
+import type {
+  GeneratedLightingShow,
+  LightingEffect,
+  ShowGenerationSettings,
+} from "@/lighting/show/types";
 import type { Fixture, FixtureState } from "@/lighting/types";
 
 export interface EvaluatedFixtureState extends FixtureState {
@@ -54,14 +64,25 @@ function applyEffect(
   timeSeconds: number,
   weight: number,
   settings: ShowGenerationSettings,
+  show: GeneratedLightingShow,
 ): FixtureState {
-  const index = Math.max(0, ordered.findIndex((entry) => entry.id === fixture.id));
+  const index = Math.max(
+    0,
+    ordered.findIndex((entry) => entry.id === fixture.id),
+  );
   const count = Math.max(1, ordered.length);
   const t = (timeSeconds - effect.startSeconds) * effect.speed;
   const phase = effect.phase + (index / count) * Math.PI * 2 * effect.direction;
   const intensity = clamp01(effect.intensity * weight * settings.intensity);
   const movement = settings.movementScale;
+  const beatTimes = show.beatTimes ?? [];
+  const beatIndex = lastBeatIndex(beatTimes, timeSeconds);
+  const bpm = show.bpm && show.bpm > 0 ? show.bpm : 120;
   const next = { ...state, color: { ...state.color } };
+  const blendAim = (pan: number, tilt: number) => {
+    next.pan = state.pan + (pan - state.pan) * weight;
+    next.tilt = state.tilt + (tilt - state.tilt) * weight;
+  };
 
   switch (effect.type) {
     case "blackout":
@@ -70,40 +91,60 @@ function applyEffect(
       return next;
     case "circle": {
       const angle = t * Math.PI * 2 + phase;
-      next.pan = Math.sin(angle) * 55 * movement;
-      next.tilt = 28 + Math.cos(angle) * 22 * movement;
+      blendAim(
+        Math.sin(angle) * 55 * movement,
+        28 + Math.cos(angle) * 22 * movement,
+      );
       next.dimmer = Math.max(next.dimmer, intensity);
       next.color = mixColor(next.color, effect.color, 0.85);
       return next;
     }
     case "sweep": {
-      const travel = ((t * effect.direction + index / count) % 1 + 1) % 1;
-      next.pan = (travel * 2 - 1) * 70 * movement;
-      next.tilt = 24 + Math.sin(t * Math.PI) * 12 * movement;
+      const travel = Math.sin(
+        t * Math.PI * 2 + (index / count) * Math.PI * effect.direction,
+      );
+      blendAim(
+        travel * 70 * movement,
+        24 + Math.sin(t * Math.PI) * 12 * movement,
+      );
       next.dimmer = Math.max(next.dimmer, intensity);
       next.color = mixColor(next.color, effect.color, 0.8);
       return next;
     }
     case "fan": {
       const spread = (index / Math.max(1, count - 1) - 0.5) * 2;
-      next.pan = spread * 60 * movement + Math.sin(t) * 8;
-      next.tilt = 20 + Math.abs(spread) * 18;
+      blendAim(
+        spread * 60 * movement + Math.sin(t) * 8,
+        20 + Math.abs(spread) * 18,
+      );
       next.dimmer = Math.max(next.dimmer, intensity);
       next.color = mixColor(next.color, effect.color, 0.8);
       return next;
     }
     case "wave":
     case "tilt-wave": {
-      const wave = Math.sin(t * Math.PI * 2 + fixture.position.x * 0.25 + phase);
-      next.pan = effect.type === "wave" ? wave * 40 * movement : next.pan;
-      next.tilt = 26 + wave * 24 * movement;
-      next.dimmer = Math.max(next.dimmer, intensity * (0.55 + 0.45 * (wave * 0.5 + 0.5)));
+      const wave = Math.sin(
+        t * Math.PI * 2 + fixture.position.x * 0.25 + phase,
+      );
+      blendAim(
+        effect.type === "wave" ? wave * 40 * movement : state.pan,
+        26 + wave * 24 * movement,
+      );
+      next.dimmer = Math.max(
+        next.dimmer,
+        intensity * (0.55 + 0.45 * (wave * 0.5 + 0.5)),
+      );
       next.color = mixColor(next.color, effect.color, 0.75);
       return next;
     }
     case "chase":
     case "color-chase": {
-      const active = Math.floor(((t + effect.phase) * count) % count);
+      const step =
+        beatIndex >= 0
+          ? Math.floor(beatIndex / 2) +
+            Math.floor(effect.phase * count) * effect.direction
+          : Math.floor(t + effect.phase * count);
+      const active = ((step % count) + count) % count;
       const on = active === index;
       next.dimmer = Math.max(next.dimmer, on ? intensity : intensity * 0.08);
       next.color =
@@ -113,23 +154,44 @@ function applyEffect(
       return next;
     }
     case "alternating": {
-      const on = (Math.floor(t * 2) + index) % 2 === 0;
+      const on =
+        beatIndex >= 0
+          ? (Math.floor(beatIndex / 2) + index) % 2 === 0
+          : (Math.floor(t) + index) % 2 === 0;
       next.dimmer = Math.max(next.dimmer, on ? intensity : 0.04);
       next.color = on ? effect.color : effect.secondaryColor;
-      next.pan = (index % 2 === 0 ? -1 : 1) * 25 * movement;
+      blendAim((index % 2 === 0 ? -1 : 1) * 25 * movement, state.tilt);
       return next;
     }
     case "random": {
-      const flicker = Math.abs(Math.sin((index + 1) * 12.9898 + Math.floor(t * 6) * 78.233));
+      const flicker = Math.abs(
+        Math.sin((index + 1) * 12.9898 + Math.floor(t * 6) * 78.233),
+      );
       next.dimmer = Math.max(next.dimmer, intensity * flicker);
-      next.pan = (flicker * 2 - 1) * 40 * movement;
-      next.tilt = 18 + flicker * 30 * movement;
+      blendAim((flicker * 2 - 1) * 40 * movement, 18 + flicker * 30 * movement);
       next.color = mixColor(effect.color, effect.secondaryColor, flicker);
       return next;
     }
     case "strobe-burst": {
-      const gate = Math.sin(t * Math.PI * 2 * 8) > 0 ? 1 : 0;
-      next.dimmer = Math.max(next.dimmer, intensity * gate * settings.strobeAmount);
+      const subdivision = (bpm / 60) * 4;
+      const gate =
+        beatTimes.length > 0
+          ? Math.floor(
+              (timeSeconds - (beatTimes[Math.max(0, beatIndex)] ?? 0)) *
+                subdivision *
+                2,
+            ) %
+              2 ===
+            0
+            ? 1
+            : 0
+          : Math.sin(t * Math.PI * 2 * 8) > 0
+            ? 1
+            : 0;
+      next.dimmer = Math.max(
+        next.dimmer,
+        intensity * gate * settings.strobeAmount,
+      );
       next.strobe = Math.max(next.strobe, settings.strobeAmount);
       next.color = { r: 1, g: 1, b: 1 };
       return next;
@@ -139,9 +201,8 @@ function applyEffect(
       const local = timeSeconds - effect.startSeconds;
       const hit = Math.exp(-local * (effect.type === "impact" ? 14 : 6));
       next.dimmer = Math.max(next.dimmer, intensity * hit);
-      next.color = mixColor(next.color, effect.color, 0.9);
-      if (effect.type === "impact") {
-        next.tilt = 16;
+      if (state.color.r + state.color.g + state.color.b < 0.04) {
+        next.color = mixColor(next.color, effect.color, 0.9);
       }
       return next;
     }
@@ -154,10 +215,13 @@ function applyEffect(
     }
     case "wash": {
       next.dimmer = Math.max(next.dimmer, intensity * 0.85);
-      next.tilt = 38;
       next.zoom = 0.8;
-      next.color = mixColor(effect.color, effect.secondaryColor, 0.35 + 0.2 * Math.sin(t));
-      next.pan = Math.sin(t * 0.6 + phase) * 18 * movement;
+      next.color = mixColor(
+        effect.color,
+        effect.secondaryColor,
+        0.35 + 0.2 * Math.sin(t),
+      );
+      blendAim(Math.sin(t * 0.6 + phase) * 18 * movement, 38);
       return next;
     }
     default:
@@ -185,9 +249,20 @@ export function evaluateShowAtTime(
     const ordered = fixtureOrder([...fixtures], effect.fixtureIds);
     for (const fixture of ordered) {
       const current = states[fixture.id] ?? restingState();
-      states[fixture.id] = applyEffect(current, fixture, ordered, effect, time, weight, settings);
+      states[fixture.id] = applyEffect(
+        current,
+        fixture,
+        ordered,
+        effect,
+        time,
+        weight,
+        settings,
+        show,
+      );
     }
   }
+
+  applyMusicalFeel(states, fixtures, show, time);
 
   for (const fixture of fixtures) {
     const state = states[fixture.id];
@@ -204,4 +279,59 @@ export function evaluateShowAtTime(
   }
 
   return states;
+}
+
+function pulseScaleForType(type: Fixture["type"]): number {
+  switch (type) {
+    case "led-bar":
+      return 1;
+    case "moving-head-beam":
+      return 0.92;
+    case "strobe":
+      return 0.7;
+    case "blinder":
+      return 0.55;
+    case "moving-head-spot":
+      return 0.72;
+    case "moving-head-wash":
+      return 0.48;
+  }
+}
+
+function applyMusicalFeel(
+  states: Record<string, FixtureState>,
+  fixtures: readonly Fixture[],
+  show: GeneratedLightingShow,
+  timeSeconds: number,
+): void {
+  const beatTimes = show.beatTimes ?? [];
+  if (beatTimes.length === 0) {
+    return;
+  }
+
+  const feel = sectionFeelAt(show.sectionFeels, timeSeconds);
+  const pulseAmount = feel?.pulseAmount ?? 0.5;
+  const energyFollow = feel?.energyFollow ?? 0.45;
+  const bpm = show.bpm && show.bpm > 0 ? show.bpm : 120;
+  const pulse = beatEnvelope(beatTimes, timeSeconds, bpm);
+  const energy = sampleShowCurve(show.energy, timeSeconds);
+  const low = sampleShowCurve(show.lowEnergy, timeSeconds);
+
+  for (const fixture of fixtures) {
+    const state = states[fixture.id];
+    if (!state || state.dimmer <= 0.015) {
+      continue;
+    }
+    const typePulse = pulseAmount * pulseScaleForType(fixture.type);
+    const beatMod = 1 - typePulse + typePulse * (0.18 + 0.82 * pulse);
+    const energyMod =
+      1 - energyFollow * 0.42 + energyFollow * 0.42 * (0.35 + energy * 0.65);
+    const lowBoost =
+      fixture.type === "moving-head-beam" ||
+      fixture.type === "blinder" ||
+      fixture.type === "led-bar"
+        ? 0.88 + low * 0.22
+        : 1;
+    state.dimmer = clamp01(state.dimmer * beatMod * energyMod * lowBoost);
+  }
 }

@@ -55,15 +55,15 @@ Kick, snare, hi-hat, bass, synth, riser, and impact labels are heuristic DSP det
 
 ## Show generation and playback
 
-The generator converts analysis, sections, and fixture groups into time-evaluable lighting effects. The same analysis and seed produce the same show.
+The generator converts analysis, sections, and fixture groups into time-evaluable lighting effects. Each section keeps one pattern and palette, while beat events only pulse dimmer and intensity follows local energy. The generated show also stores beat times, section pulse amounts, and energy curves so playback can dim and chase against the music. The same analysis and seed produce the same show.
 
-Playback uses the HTML audio element as the authoritative clock. `requestAnimationFrame` reads `audio.currentTime` and evaluates fixture states from the show timeline, so pause, resume, and seeking stay aligned.
+Playback uses the HTML audio element as the authoritative clock. `requestAnimationFrame` reads `audio.currentTime` and evaluates fixture states from the show timeline, so pause, resume, and seeking stay aligned. Moving heads slew toward those targets at realistic pan and tilt speeds, and they snap only when playback seeks.
 
-When a generated show is previewed, fixture pan, tilt, dimmer, color, wash, blinder, and strobe values come from that evaluation rather than from sequential event playback.
+When a generated show is previewed, fixture pan, tilt, dimmer, color, wash, blinder, and strobe values come from that evaluation rather than from sequential event playback. Wash and spot fixtures also drive a small number of real spotlights, while beams use shaded cones rather than a light per fixture. A stage haze volume scatters those beams in the air so shafts stay visible between the fixture and the surface they hit.
 
 ## Persistence
 
-Projects are stored as a versioned `fls-project` payload. Schema version 1 projects migrate to version 2 on load. Audio assets live in a separate IndexedDB table keyed by project.
+Projects are stored as a versioned `fls-project` payload. Schema version 1 projects migrate to version 2, version 2 projects remount the template fixtures under the trusses, and version 3 projects rebuild the mainstage rig so every truss is supported. Audio assets live in a separate IndexedDB table keyed by project.
 
 ## Coordinate system
 

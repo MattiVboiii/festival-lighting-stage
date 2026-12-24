@@ -6,11 +6,17 @@ import {
   getGroupByName,
   groupNameForFixtureType,
 } from "@/lighting/groups";
+import { MOVING_HEAD_CLAMP_HOOK_Y } from "@/lighting/movingHead";
 import {
   createDefaultFixtureState,
   getProfileByType,
 } from "@/lighting/profiles";
 import type { Fixture, FixtureGroup, FixtureType } from "@/lighting/types";
+import {
+  EDM_LIGHTING_TRUSSES,
+  EDM_TOWER_X,
+  TRUSS_SECTION,
+} from "@/stage/edmMainstage";
 
 export const FIXTURE_INVENTORY: ReadonlyArray<{
   type: FixtureType;
@@ -29,12 +35,18 @@ export const TOTAL_FIXTURE_COUNT = FIXTURE_INVENTORY.reduce(
   0,
 );
 
-interface Placement {
+export interface TemplatePlacement {
   type: FixtureType;
   name: string;
   position: Vec3;
   rotation: Vec3;
 }
+
+const REAR_TRUSS = EDM_LIGHTING_TRUSSES.rear;
+const UPPER_TRUSS = EDM_LIGHTING_TRUSSES.upper;
+const FRONT_TRUSS = EDM_LIGHTING_TRUSSES.front;
+const LEFT_TOWER_INNER_X = -(EDM_TOWER_X - 1.55);
+const RIGHT_TOWER_INNER_X = EDM_TOWER_X - 1.55;
 
 function lerp(start: number, end: number, t: number): number {
   return start + (end - start) * t;
@@ -50,15 +62,25 @@ function spreadX(count: number, width: number): number[] {
   );
 }
 
-function createPlacements(): Placement[] {
-  const placements: Placement[] = [];
+export function hangYUnderTruss(trussCenterY: number): number {
+  return roundTo(
+    trussCenterY - TRUSS_SECTION / 2 - MOVING_HEAD_CLAMP_HOOK_Y,
+    3,
+  );
+}
+
+export function createTemplatePlacements(): TemplatePlacement[] {
+  const placements: TemplatePlacement[] = [];
+  const rearHangY = hangYUnderTruss(REAR_TRUSS.y);
+  const upperHangY = hangYUnderTruss(UPPER_TRUSS.y);
+  const frontHangY = hangYUnderTruss(FRONT_TRUSS.y);
 
   spreadX(6, 20).forEach((x, index) => {
     placements.push({
       type: "moving-head-beam",
       name: `Beam R${index + 1}`,
-      position: vec3(x, 12.55, 4.35),
-      rotation: vec3(180, 0, 0),
+      position: vec3(x, rearHangY, REAR_TRUSS.z),
+      rotation: vec3(0, 180, 0),
     });
   });
 
@@ -66,8 +88,8 @@ function createPlacements(): Placement[] {
     placements.push({
       type: "moving-head-beam",
       name: `Beam U${index + 1}`,
-      position: vec3(x, 15.35, 0.4),
-      rotation: vec3(180, 0, 0),
+      position: vec3(x, upperHangY, UPPER_TRUSS.z),
+      rotation: vec3(0, 180, 0),
     });
   });
 
@@ -75,35 +97,35 @@ function createPlacements(): Placement[] {
     placements.push({
       type: "moving-head-spot",
       name: `Spot F${index + 1}`,
-      position: vec3(x, 11.55, -6.4),
-      rotation: vec3(180, 0, 0),
+      position: vec3(x, frontHangY, FRONT_TRUSS.z),
+      rotation: vec3(0, 0, 0),
     });
   });
 
-  spreadX(4, 10).forEach((x, index) => {
+  for (let index = 0; index < 4; index += 1) {
     placements.push({
       type: "moving-head-wash",
       name: `Wash L${index + 1}`,
-      position: vec3(-12.4, 8.4 + index * 1.15, 1.6),
-      rotation: vec3(180, 90, 0),
+      position: vec3(LEFT_TOWER_INNER_X, 8.4 + index * 1.15, 1.8),
+      rotation: vec3(0, 90, 0),
     });
-  });
+  }
 
-  spreadX(4, 10).forEach((x, index) => {
+  for (let index = 0; index < 4; index += 1) {
     placements.push({
       type: "moving-head-wash",
       name: `Wash R${index + 1}`,
-      position: vec3(12.4, 8.4 + index * 1.15, 1.6),
-      rotation: vec3(180, -90, 0),
+      position: vec3(RIGHT_TOWER_INNER_X, 8.4 + index * 1.15, 1.8),
+      rotation: vec3(0, -90, 0),
     });
-  });
+  }
 
   spreadX(8, 24).forEach((x, index) => {
     placements.push({
       type: "led-bar",
       name: `Bar F${index + 1}`,
       position: vec3(x, 2.18, -8.2),
-      rotation: vec3(0, 0, 0),
+      rotation: vec3(0, 180, 0),
     });
   });
 
@@ -112,7 +134,7 @@ function createPlacements(): Placement[] {
       type: "led-bar",
       name: `Bar T${index + 1}`,
       position: vec3(x, 6.4, 5.85),
-      rotation: vec3(0, 0, 90),
+      rotation: vec3(0, 180, 90),
     });
   });
 
@@ -142,6 +164,12 @@ function createPlacements(): Placement[] {
   return placements;
 }
 
+export function templatePlacementByName(): Map<string, TemplatePlacement> {
+  return new Map(
+    createTemplatePlacements().map((placement) => [placement.name, placement]),
+  );
+}
+
 export interface InventoryResult {
   fixtures: Fixture[];
   groups: FixtureGroup[];
@@ -149,7 +177,7 @@ export interface InventoryResult {
 
 export function createInitialInventory(): InventoryResult {
   const groups = createInitialGroups();
-  const placements = createPlacements();
+  const placements = createTemplatePlacements();
 
   const expectedCount = TOTAL_FIXTURE_COUNT;
   if (placements.length !== expectedCount) {
