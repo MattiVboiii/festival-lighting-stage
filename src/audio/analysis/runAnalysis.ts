@@ -1,4 +1,9 @@
+import { estimateRhythmFromFeatures } from "@/audio/analysis/rhythm";
+import { extractFrameFeatures } from "@/audio/analysis/features";
+import { estimateRhythmOnMainThread } from "@/audio/analysis/loadEssentia";
+import { runFullAnalysis } from "@/audio/analysis/runFullAnalysis";
 import { ANALYSIS_SAMPLE_RATE } from "@/audio/formats";
+import { resampleLinear } from "@/audio/resample";
 import type { AudioAnalysis, RhythmEstimate } from "@/audio/types";
 
 export interface AnalysisProgress {
@@ -6,12 +11,27 @@ export interface AnalysisProgress {
   message: string;
 }
 
+const WORKER_PING_MS = 1600;
+const RHYTHM_TIMEOUT_MS = 45000;
+const ANALYSIS_TIMEOUT_MS = 120000;
+
 function waitForWorker<T>(
   worker: Worker,
   requestId: string,
+  timeoutMs: number,
   onProgress?: (progress: AnalysisProgress) => void,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      cleanup();
+      reject(new Error("Analysis worker timed out."));
+    }, timeoutMs);
+
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      worker.removeEventListener("message", handleMessage);
+    };
+
     const handleMessage = (event: MessageEvent) => {
       const data = event.data as {
         type?: string;
@@ -27,7 +47,12 @@ function waitForWorker<T>(
         onProgress({ progress: data.progress ?? 0, message: data.message });
         return;
       }
-      worker.removeEventListener("message", handleMessage);
+      if (data.type === "pong") {
+        cleanup();
+        resolve(data as T);
+        return;
+      }
+      cleanup();
       if (data.type === "error") {
         reject(new Error(data.message ?? "Worker failed."));
         return;
@@ -37,10 +62,22 @@ function waitForWorker<T>(
 
     worker.addEventListener("message", handleMessage);
     worker.addEventListener("error", (event) => {
-      worker.removeEventListener("message", handleMessage);
+      cleanup();
       reject(new Error(event.message || "Worker crashed."));
     });
   });
+}
+
+async function pingWorker(worker: Worker): Promise<boolean> {
+  const requestId = crypto.randomUUID();
+  try {
+    const pending = waitForWorker(worker, requestId, WORKER_PING_MS);
+    worker.postMessage({ type: "ping", requestId });
+    await pending;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function estimateRhythmInWorker(
@@ -48,15 +85,31 @@ async function estimateRhythmInWorker(
   sampleRate: number,
   onProgress?: (progress: AnalysisProgress) => void,
 ): Promise<RhythmEstimate | null> {
-  onProgress?.({ progress: 0.04, message: "Estimating BPM and beats with Essentia.js" });
+  onProgress?.({
+    progress: 0.04,
+    message: "Estimating BPM and beats with Essentia.js",
+  });
   const worker = new Worker("/workers/essentia-rhythm.worker.js");
   const requestId = crypto.randomUUID();
   const copy = samples.slice();
 
   try {
-    const pending = waitForWorker<RhythmEstimate & { type: string }>(worker, requestId);
+    if (!(await pingWorker(worker))) {
+      return null;
+    }
+    const pending = waitForWorker<RhythmEstimate & { type: string }>(
+      worker,
+      requestId,
+      RHYTHM_TIMEOUT_MS,
+    );
     worker.postMessage(
-      { type: "rhythm", requestId, samples: copy, sampleRate, targetSampleRate: ANALYSIS_SAMPLE_RATE },
+      {
+        type: "rhythm",
+        requestId,
+        samples: copy,
+        sampleRate,
+        targetSampleRate: ANALYSIS_SAMPLE_RATE,
+      },
       [copy.buffer],
     );
     const result = await pending;
@@ -74,25 +127,65 @@ async function estimateRhythmInWorker(
   }
 }
 
-export async function analyzeSongLocally(
+async function estimateRhythm(
   samples: Float32Array,
   sampleRate: number,
   onProgress?: (progress: AnalysisProgress) => void,
-): Promise<AudioAnalysis> {
-  const rhythm = await estimateRhythmInWorker(samples, sampleRate, onProgress);
-  onProgress?.({
-    progress: 0.28,
-    message: rhythm ? "Analyzing energy, transients, and structure" : "Essentia unavailable, using DSP rhythm fallback",
-  });
+): Promise<RhythmEstimate> {
+  const workerRhythm = await estimateRhythmInWorker(
+    samples,
+    sampleRate,
+    onProgress,
+  );
+  if (workerRhythm) {
+    return workerRhythm;
+  }
 
-  const worker = new Worker(new URL("./analysis.worker.ts", import.meta.url), { type: "module" });
+  onProgress?.({
+    progress: 0.12,
+    message: "Running Essentia.js on the main thread",
+  });
+  try {
+    const analysisSamples =
+      sampleRate === ANALYSIS_SAMPLE_RATE
+        ? samples
+        : resampleLinear(samples, sampleRate, ANALYSIS_SAMPLE_RATE);
+    return await estimateRhythmOnMainThread(analysisSamples);
+  } catch {
+    onProgress?.({
+      progress: 0.16,
+      message: "Essentia unavailable, using DSP rhythm fallback",
+    });
+    const features = extractFrameFeatures(
+      sampleRate === ANALYSIS_SAMPLE_RATE
+        ? samples
+        : resampleLinear(samples, sampleRate, ANALYSIS_SAMPLE_RATE),
+      ANALYSIS_SAMPLE_RATE,
+    );
+    return estimateRhythmFromFeatures(features);
+  }
+}
+
+async function analyzeInWorker(
+  samples: Float32Array,
+  sampleRate: number,
+  rhythm: RhythmEstimate,
+  onProgress?: (progress: AnalysisProgress) => void,
+): Promise<AudioAnalysis | null> {
+  const worker = new Worker(new URL("./analysis.worker.ts", import.meta.url), {
+    type: "module",
+  });
   const requestId = crypto.randomUUID();
   const copy = samples.slice();
 
   try {
+    if (!(await pingWorker(worker))) {
+      return null;
+    }
     const pending = waitForWorker<{ analysis: AudioAnalysis } | AudioAnalysis>(
       worker,
       requestId,
+      ANALYSIS_TIMEOUT_MS,
       onProgress,
     );
     worker.postMessage(
@@ -111,7 +204,43 @@ export async function analyzeSongLocally(
       return result.analysis;
     }
     return result as AudioAnalysis;
+  } catch {
+    return null;
   } finally {
     worker.terminate();
   }
+}
+
+export async function analyzeSongLocally(
+  samples: Float32Array,
+  sampleRate: number,
+  onProgress?: (progress: AnalysisProgress) => void,
+): Promise<AudioAnalysis> {
+  const rhythm = await estimateRhythm(samples, sampleRate, onProgress);
+  onProgress?.({
+    progress: 0.28,
+    message: "Analyzing energy, vocals, and song structure",
+  });
+
+  const workerAnalysis = await analyzeInWorker(
+    samples,
+    sampleRate,
+    rhythm,
+    onProgress,
+  );
+  if (workerAnalysis) {
+    return workerAnalysis;
+  }
+
+  onProgress?.({
+    progress: 0.32,
+    message: "Worker unavailable, analyzing on the main thread",
+  });
+  return runFullAnalysis({
+    samples,
+    sampleRate,
+    rhythm,
+    modelUrl: "/models/silero_vad_16k_op15.onnx",
+    onProgress,
+  });
 }

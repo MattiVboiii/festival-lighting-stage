@@ -15,11 +15,14 @@ import {
 import {
   curvesFromFeatures,
   extractFrameFeatures,
+  type FrameFeatures,
 } from "@/audio/analysis/features";
 import {
   detectTransients,
   estimateRhythmFromFeatures,
+  kickAlignedEnvelope,
   refineBeatGrid,
+  resolveTempo,
 } from "@/audio/analysis/rhythm";
 import { analysisNotes, detectSongSections } from "@/audio/analysis/sections";
 import {
@@ -27,9 +30,10 @@ import {
   type AudioAnalysis,
   type BeatEvent,
   type RhythmEstimate,
+  type SoundEvent,
   type TransientEvent,
 } from "@/audio/types";
-import { nowIso } from "@/core/ids";
+import { createId, nowIso } from "@/core/ids";
 
 export interface AnalyzePcmInput {
   samples: Float32Array;
@@ -71,12 +75,142 @@ function toOnsetEvents(times: number[]): TransientEvent[] {
     }));
 }
 
+function nearestBeat(beats: number[], timeSeconds: number): number | null {
+  if (beats.length === 0) {
+    return null;
+  }
+  let best = beats[0] ?? null;
+  let bestDistance = Infinity;
+  for (const beat of beats) {
+    const distance = Math.abs(beat - timeSeconds);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = beat;
+    }
+  }
+  return bestDistance <= 0.09 ? best : null;
+}
+
+function percentile(values: number[], p: number): number {
+  if (values.length === 0) {
+    return 0;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = Math.min(
+    sorted.length - 1,
+    Math.max(0, Math.round((sorted.length - 1) * p)),
+  );
+  return sorted[index] ?? 0;
+}
+
+function windowMax(
+  values: number[],
+  times: number[],
+  startSeconds: number,
+  endSeconds: number,
+): number {
+  let peak = 0;
+  for (let index = 0; index < times.length; index += 1) {
+    const time = times[index] ?? 0;
+    if (time >= startSeconds && time <= endSeconds) {
+      peak = Math.max(peak, values[index] ?? 0);
+    }
+  }
+  return peak;
+}
+
+function kicksOnBeatGrid(beats: number[], features: FrameFeatures): number[] {
+  const fluxFloor = percentile(features.lowFlux, 0.42);
+  const lowDrive = percentile(features.lowFrequencyEnergy, 0.68);
+  let lowPeak = 1e-9;
+  for (const value of features.lowFrequencyEnergy) {
+    lowPeak = Math.max(lowPeak, value);
+  }
+  const kicks: number[] = [];
+  for (const beat of beats) {
+    const beatFlux = windowMax(
+      features.lowFlux,
+      features.times,
+      beat - 0.05,
+      beat + 0.06,
+    );
+    const beatLow = windowMax(
+      features.lowFrequencyEnergy,
+      features.times,
+      beat - 0.05,
+      beat + 0.06,
+    );
+    const localFlux = Math.max(
+      windowMax(features.lowFlux, features.times, beat - 2, beat + 2),
+      1e-9,
+    );
+    const localLow = Math.max(
+      windowMax(
+        features.lowFrequencyEnergy,
+        features.times,
+        beat - 2,
+        beat + 2,
+      ),
+      1e-9,
+    );
+    const localOnset =
+      beatFlux >= localFlux * 0.34 && beatLow >= localLow * 0.28;
+    const drivenLowEnd =
+      beatLow >= Math.max(lowPeak * 0.18, lowDrive * 0.82) &&
+      beatLow >= localLow * 0.74;
+    if (
+      drivenLowEnd ||
+      (localOnset &&
+        (beatFlux >= fluxFloor * 0.55 || beatLow >= lowPeak * 0.16))
+    ) {
+      kicks.push(beat);
+    }
+  }
+  return kicks;
+}
+
+function uniqueDrumEvents(events: SoundEvent[]): SoundEvent[] {
+  const kept: SoundEvent[] = [];
+  const seen = new Set<string>();
+  for (const entry of events) {
+    if (entry.soundClass !== "kick" && entry.soundClass !== "snare") {
+      kept.push(entry);
+      continue;
+    }
+    const key = `${entry.soundClass}:${entry.timeSeconds.toFixed(4)}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    kept.push(entry);
+  }
+  return kept;
+}
+
+function alignDrumEvents(events: SoundEvent[], beats: number[]): SoundEvent[] {
+  return events.flatMap((entry) => {
+    if (entry.soundClass !== "kick" && entry.soundClass !== "snare") {
+      return [entry];
+    }
+    const beat = nearestBeat(beats, entry.timeSeconds);
+    if (beat === null) {
+      return entry.soundClass === "kick" ? [] : [entry];
+    }
+    return [{ ...entry, timeSeconds: beat }];
+  });
+}
+
 export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
   const durationSeconds = input.samples.length / Math.max(1, input.sampleRate);
   const features = extractFrameFeatures(input.samples, input.sampleRate);
   const curves = curvesFromFeatures(features);
   const fallbackRhythm = estimateRhythmFromFeatures(features);
-  const rhythm = input.rhythm ?? fallbackRhythm;
+  const incoming = input.rhythm ?? fallbackRhythm;
+  const rhythm = resolveTempo({
+    features,
+    durationSeconds,
+    rhythm: incoming,
+  });
   const transients = detectTransients(features);
   const onsetTimes =
     rhythm.onsets.length > 0 ? rhythm.onsets : fallbackRhythm.onsets;
@@ -94,19 +228,20 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
     bpm,
     beats: rhythm.beats,
     durationSeconds,
-    lowFrequencyEnergy: features.lowFrequencyEnergy,
+    onsetEnvelope: kickAlignedEnvelope(features),
     times: features.times,
   });
   const beats = toBeatEvents(grid.beats, beatConfidence);
-  const firstBeat = grid.originSeconds;
-  const intervalSeconds = grid.intervalSeconds;
+  const kickTimes = kicksOnBeatGrid(grid.beats, features);
   const bars = extractBarFeatures({
     samples: input.samples,
     sampleRate: input.sampleRate,
     durationSeconds,
     originSeconds: grid.originSeconds,
-    intervalSeconds,
+    intervalSeconds: grid.intervalSeconds,
     features,
+    vocalRegions: rawVocalRegions,
+    kickTimes,
   });
   const dropRanges = detectDropRanges(bars);
   const buildupRanges = detectBuildupRanges(bars, dropRanges);
@@ -119,12 +254,28 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
     const inDrop = dropRanges.some(
       (range) => mid >= range.startSeconds && mid < range.endSeconds,
     );
-    return !(inDrop && region.endSeconds - region.startSeconds < 2.2);
+    return !(inDrop && region.endSeconds - region.startSeconds < 1.6);
   });
-  const soundEvents = [
-    ...classifySounds(features),
-    ...vocalEventsFromRegions(vocalRegions),
-  ].sort((a, b) => a.timeSeconds - b.timeSeconds);
+  const classified = classifySounds(features).filter(
+    (entry) => entry.soundClass !== "kick",
+  );
+  const soundEvents = uniqueDrumEvents(
+    alignDrumEvents(
+      [
+        ...classified,
+        ...kickTimes.map((timeSeconds) => ({
+          id: createId("snd"),
+          timeSeconds,
+          durationSeconds: 0.12,
+          soundClass: "kick" as const,
+          confidence: 0.78,
+          source: "heuristic-dsp" as const,
+        })),
+        ...vocalEventsFromRegions(vocalRegions),
+      ],
+      grid.beats,
+    ),
+  ).sort((a, b) => a.timeSeconds - b.timeSeconds);
 
   const analysis: AudioAnalysis = {
     version: AUDIO_ANALYSIS_VERSION,
@@ -141,8 +292,8 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
     beats,
     beatGrid: {
       bpm,
-      originSeconds: firstBeat,
-      intervalSeconds,
+      originSeconds: grid.originSeconds,
+      intervalSeconds: grid.intervalSeconds,
     },
     onsets: toOnsetEvents(onsetTimes),
     transients,
@@ -170,6 +321,7 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
     dropRanges,
     buildupRanges,
     silenceStart,
+    bars,
   });
   analysis.notes = analysisNotes(analysis);
   return analysis;

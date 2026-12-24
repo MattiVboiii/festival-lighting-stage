@@ -50,6 +50,10 @@ function resampleLinear(samples, sourceRate, targetRate) {
 
 self.onmessage = async (event) => {
   const data = event.data;
+  if (data && data.type === "ping") {
+    self.postMessage({ type: "pong", requestId: data.requestId });
+    return;
+  }
   if (!data || data.type !== "rhythm") {
     return;
   }

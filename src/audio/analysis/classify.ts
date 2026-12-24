@@ -98,32 +98,30 @@ export function classificationCapabilities(
 
 export function classifySounds(features: FrameFeatures): SoundEvent[] {
   const events: SoundEvent[] = [];
-  const lowPeaks = pickPeaks(
-    features.lowFrequencyEnergy,
-    features.times,
-    1.45,
-    0.12,
-  );
-  const fluxPeaks = pickPeaks(
-    features.spectralFlux,
-    features.times,
-    1.55,
-    0.06,
-  );
-  const highPeaks = pickPeaks(
-    features.highFrequencyEnergy,
-    features.times,
-    1.5,
-    0.05,
-  );
+  const lowPeaks = pickPeaks(features.lowFlux, features.times, 1.7, 0.16);
+  const fluxPeaks = pickPeaks(features.spectralFlux, features.times, 1.55, 0.06);
+  const midPeaks = pickPeaks(features.midFlux, features.times, 1.5, 0.08);
+  const highPeaks = pickPeaks(features.highFlux, features.times, 1.45, 0.05);
 
   for (const peak of lowPeaks) {
     const index = nearestIndex(features.times, peak.timeSeconds);
     const low = features.lowFrequencyEnergy[index] ?? 0;
     const high = features.highFrequencyEnergy[index] ?? 0;
-    if (low > high * 1.15) {
+    if (low > high * 0.7 && peak.strength >= 0.28) {
       events.push(
-        event(peak.timeSeconds, 0.12, "kick", 0.45 + peak.strength * 0.4),
+        event(peak.timeSeconds, 0.12, "kick", 0.5 + peak.strength * 0.4),
+      );
+    }
+  }
+
+  for (const peak of midPeaks) {
+    const index = nearestIndex(features.times, peak.timeSeconds);
+    const mid = features.midFrequencyEnergy[index] ?? 0;
+    const high = features.highFrequencyEnergy[index] ?? 0;
+    const low = features.lowFrequencyEnergy[index] ?? 0;
+    if (mid + high > low * 0.55) {
+      events.push(
+        event(peak.timeSeconds, 0.1, "snare", 0.4 + peak.strength * 0.35),
       );
     }
   }
@@ -133,11 +131,6 @@ export function classifySounds(features: FrameFeatures): SoundEvent[] {
     const mid = features.midFrequencyEnergy[index] ?? 0;
     const high = features.highFrequencyEnergy[index] ?? 0;
     const low = features.lowFrequencyEnergy[index] ?? 0;
-    if (mid + high > low * 0.7) {
-      events.push(
-        event(peak.timeSeconds, 0.1, "snare", 0.38 + peak.strength * 0.35),
-      );
-    }
     if (low + mid + high > 0 && peak.strength > 0.72 && high > low * 0.4) {
       events.push(
         event(peak.timeSeconds, 0.18, "impact", 0.4 + peak.strength * 0.4),
@@ -147,7 +140,7 @@ export function classifySounds(features: FrameFeatures): SoundEvent[] {
 
   for (const peak of highPeaks) {
     events.push(
-      event(peak.timeSeconds, 0.06, "hihat", 0.35 + peak.strength * 0.4),
+      event(peak.timeSeconds, 0.06, "hihat", 0.38 + peak.strength * 0.4),
     );
   }
 
@@ -270,13 +263,21 @@ export function heuristicVocalProbabilities(
     const low = lowRaw / lowPeak;
     const high = (features.highFrequencyEnergy[index] ?? 0) / highPeak;
     const vocalRatio = midRaw / Math.max(midRaw + lowRaw, 1e-9);
-    const airPenalty = high > 0.86 ? 0.7 : 1;
-    const bassPenalty = low > 0.7 ? 0.45 : 1;
+    const airPenalty = high > 0.86 ? 0.55 : 1;
+    const bassPenalty = low > 0.62 ? 0.28 : 1;
+    const flux = features.spectralFlux[index] ?? 0;
+    const fluxPenalty = flux > (features.lowFlux[index] ?? 0) * 2.4 ? 0.7 : 1;
     return {
       timeSeconds,
       probability: Math.max(
         0,
-        Math.min(1, Math.max(mid, vocalRatio) * bassPenalty * airPenalty),
+        Math.min(
+          1,
+          Math.max(mid * 0.72, vocalRatio * 0.9) *
+            bassPenalty *
+            airPenalty *
+            fluxPenalty,
+        ),
       ),
     };
   });
@@ -302,10 +303,10 @@ export function mixVocalProbabilities(
     if (frame.probability >= 0.55) {
       return frame;
     }
-    if (frame.probability < 0.55 && harmonicProbability >= 0.5 && low < 0.55) {
+    if (frame.probability < 0.55 && harmonicProbability >= 0.62 && low < 0.48) {
       return {
         timeSeconds: frame.timeSeconds,
-        probability: Math.max(0.56, frame.probability, harmonicProbability),
+        probability: Math.max(0.56, frame.probability, harmonicProbability * 0.92),
       };
     }
     return frame;

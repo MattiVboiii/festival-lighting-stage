@@ -9,6 +9,7 @@ import {
 import { readMp3FormatInfo } from "@/audio/mp3";
 import {
   createClickTrack,
+  createFestivalFormTrack,
   createHardDanceTrack,
   createStructuredTrack,
   TEST_SAMPLE_RATE,
@@ -105,11 +106,16 @@ describe("local audio analysis", () => {
     expect(analysis.sections.some((section) => section.kind === "drop")).toBe(
       true,
     );
+    expect(analysis.bpm).toBeGreaterThan(140);
+    expect(analysis.bpm).toBeLessThan(160);
     expect(analysis.sections[0]?.kind).toBe("intro");
     expect(
       analysis.sections.filter((section) => section.kind === "intro"),
     ).toHaveLength(1);
     expect(analysis.sections.at(-1)?.kind).toBe("outro");
+    const drop = analysis.sections.find((section) => section.kind === "drop");
+    expect(drop?.startSeconds ?? 0).toBeGreaterThan(6);
+    expect(drop?.startSeconds ?? 99).toBeLessThan(11);
     expect(
       analysis.beats
         .slice(1)
@@ -122,6 +128,40 @@ describe("local audio analysis", () => {
             ) < 0.02,
         ),
     ).toBe(true);
+  });
+
+  it("maps a festival-form track onto intro, drop, and outro", async () => {
+    const { Essentia, EssentiaWASM } = await import("essentia.js");
+    const essentia = new Essentia(EssentiaWASM);
+    const samples = createFestivalFormTrack();
+    const analysis = analyzePcm({
+      samples,
+      sampleRate: TEST_SAMPLE_RATE,
+      rhythm: rhythmFromEssentia(essentia, samples),
+    });
+
+    expect(
+      validateSongSections(analysis.sections, analysis.durationSeconds),
+    ).toEqual([]);
+    expect(analysis.sections[0]?.kind).toBe("intro");
+    expect(analysis.sections.at(-1)?.kind).toBe("outro");
+    expect(analysis.bpm).toBeGreaterThan(118);
+    expect(analysis.bpm).toBeLessThan(140);
+    const drop = analysis.sections.find((section) => section.kind === "drop");
+    expect(drop).toBeDefined();
+    expect(drop?.startSeconds ?? 0).toBeGreaterThan(20);
+    expect(drop?.endSeconds ?? 0).toBeLessThan(42);
+    const kicks = analysis.soundEvents.filter(
+      (event) => event.soundClass === "kick",
+    );
+    expect(kicks.length).toBeGreaterThan(4);
+    expect(
+      kicks.filter((kick) =>
+        analysis.beats.some(
+          (beat) => Math.abs(beat.timeSeconds - kick.timeSeconds) < 0.04,
+        ),
+      ).length / kicks.length,
+    ).toBeGreaterThan(0.7);
   });
 
   it("reads native MP3 sample rate from a frame header", () => {

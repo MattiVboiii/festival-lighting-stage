@@ -1,8 +1,8 @@
-import type { Rgb } from "@/core/math";
 import type { SongSectionKind } from "@/audio/types";
+import type { Rgb } from "@/core/math";
 import type { FixtureType } from "@/lighting/types";
 
-export const SHOW_SCHEMA_VERSION = 2;
+export const SHOW_SCHEMA_VERSION = 6;
 
 export type LightingEffectType =
   | "circle"
@@ -19,7 +19,8 @@ export type LightingEffectType =
   | "blackout"
   | "blinder-hit"
   | "impact"
-  | "wash";
+  | "wash"
+  | "position";
 
 export type ShowGroupRole =
   | "front-moving-heads"
@@ -79,6 +80,12 @@ export interface ShowSectionFeel {
   energyFollow: number;
 }
 
+export interface ShowVocalRegion {
+  startSeconds: number;
+  endSeconds: number;
+  confidence: number;
+}
+
 export interface GeneratedLightingShow {
   schemaVersion: number;
   seed: number;
@@ -93,6 +100,10 @@ export interface GeneratedLightingShow {
   sectionFeels?: ShowSectionFeel[];
   energy?: ShowEnergyCurve;
   lowEnergy?: ShowEnergyCurve;
+  kickTimes?: number[];
+  snareTimes?: number[];
+  hatTimes?: number[];
+  vocalRegions?: ShowVocalRegion[];
 }
 
 export const DEFAULT_SHOW_SETTINGS: ShowGenerationSettings = {

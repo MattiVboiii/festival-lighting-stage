@@ -1,4 +1,5 @@
 import { migrateProjectData } from "@/core/project/migrate";
+import { generateProjectShow } from "@/core/project/showMutations";
 import {
   HUNG_FIXTURE_SCHEMA_VERSION,
   LEGACY_PROJECT_SCHEMA_VERSION,
@@ -15,6 +16,7 @@ import {
   validateLightingProject,
   type ValidationResult,
 } from "@/core/project/validate";
+import { SHOW_SCHEMA_VERSION } from "@/lighting/show/types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -59,7 +61,24 @@ export function deserializeProject(value: unknown): ValidationResult {
   }
 
   const migrated = migrateProjectData(value.project);
-  return validateLightingProject(migrated);
+  const validated = validateLightingProject(migrated);
+  if (!validated.ok) {
+    return validated;
+  }
+
+  const generated = validated.project.show.generated;
+  if (
+    validated.project.analysis &&
+    generated &&
+    generated.schemaVersion !== SHOW_SCHEMA_VERSION
+  ) {
+    return {
+      ok: true,
+      project: generateProjectShow(validated.project, generated.settings),
+    };
+  }
+
+  return validated;
 }
 
 export function deserializeProjectJson(json: string): ValidationResult {

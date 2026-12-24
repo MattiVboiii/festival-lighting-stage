@@ -1,4 +1,8 @@
-import type { TimeRange } from "@/audio/analysis/bars";
+import {
+  barNoveltyPeaks,
+  type BarFeatures,
+  type TimeRange,
+} from "@/audio/analysis/bars";
 import { averageCurve } from "@/audio/analysis/features";
 import type {
   AudioAnalysis,
@@ -10,283 +14,8 @@ import type {
 } from "@/audio/types";
 import { createId } from "@/core/ids";
 
-interface WindowStats {
-  startSeconds: number;
-  endSeconds: number;
-  energy: number;
-  low: number;
-  flux: number;
-  onsetDensity: number;
-  vocal: number;
-  slope: number;
-}
-
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
-}
-
-function percentile(values: number[], p: number): number {
-  if (values.length === 0) {
-    return 0;
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const index = Math.min(
-    sorted.length - 1,
-    Math.max(0, Math.round((sorted.length - 1) * p)),
-  );
-  return sorted[index] ?? 0;
-}
-
-interface SongProfile {
-  energyLow: number;
-  energyMid: number;
-  energyHigh: number;
-  lowMid: number;
-  onsetMid: number;
-}
-
-function windowsFromCurves(
-  durationSeconds: number,
-  rms: EnergyCurve,
-  low: EnergyCurve,
-  flux: EnergyCurve,
-  onsetTimes: number[],
-  vocals: VocalRegion[],
-): WindowStats[] {
-  const windowSeconds = 2;
-  const hopSeconds = 1;
-  const windows: WindowStats[] = [];
-
-  for (let start = 0; start < durationSeconds; start += hopSeconds) {
-    const end = Math.min(durationSeconds, start + windowSeconds);
-    const energy = averageCurve(rms, start, end);
-    const previous = averageCurve(
-      rms,
-      Math.max(0, start - windowSeconds),
-      start,
-    );
-    const onsetDensity =
-      onsetTimes.filter((time) => time >= start && time < end).length /
-      Math.max(0.001, end - start);
-    const vocal = vocals.some(
-      (region) => region.startSeconds < end && region.endSeconds > start,
-    )
-      ? 1
-      : 0;
-    windows.push({
-      startSeconds: start,
-      endSeconds: end,
-      energy,
-      low: averageCurve(low, start, end),
-      flux: averageCurve(flux, start, end),
-      onsetDensity,
-      vocal,
-      slope: energy - previous,
-    });
-  }
-
-  return windows;
-}
-
-function novelty(windows: WindowStats[]): number[] {
-  return windows.map((window, index) => {
-    const previous = windows[index - 1];
-    if (!previous) {
-      return 0;
-    }
-    return (
-      Math.abs(window.energy - previous.energy) * 1.4 +
-      Math.abs(window.low - previous.low) +
-      Math.abs(window.onsetDensity - previous.onsetDensity) * 0.08 +
-      Math.abs(window.slope) * 0.6
-    );
-  });
-}
-
-function boundariesFromNovelty(
-  windows: WindowStats[],
-  durationSeconds: number,
-): number[] {
-  const scores = novelty(windows);
-  const threshold =
-    scores.reduce((sum, value) => sum + value, 0) / Math.max(1, scores.length) +
-    0.08;
-  const boundaries = [0];
-
-  for (let index = 2; index < windows.length - 2; index += 1) {
-    const score = scores[index] ?? 0;
-    if (score < threshold) {
-      continue;
-    }
-    if (score < (scores[index - 1] ?? 0) || score < (scores[index + 1] ?? 0)) {
-      continue;
-    }
-    const time = windows[index]?.startSeconds ?? 0;
-    const previous = boundaries.at(-1) ?? 0;
-    if (time - previous >= 6) {
-      boundaries.push(time);
-    }
-  }
-
-  if ((boundaries.at(-1) ?? 0) < durationSeconds - 0.05) {
-    boundaries.push(durationSeconds);
-  } else {
-    boundaries[boundaries.length - 1] = durationSeconds;
-  }
-
-  return boundaries;
-}
-
-function songProfile(stats: WindowStats[]): SongProfile {
-  return {
-    energyLow: percentile(
-      stats.map((window) => window.energy),
-      0.3,
-    ),
-    energyMid: percentile(
-      stats.map((window) => window.energy),
-      0.5,
-    ),
-    energyHigh: percentile(
-      stats.map((window) => window.energy),
-      0.68,
-    ),
-    lowMid: percentile(
-      stats.map((window) => window.low),
-      0.5,
-    ),
-    onsetMid: percentile(
-      stats.map((window) => window.onsetDensity),
-      0.5,
-    ),
-  };
-}
-
-function labelSection(
-  startSeconds: number,
-  endSeconds: number,
-  durationSeconds: number,
-  stats: WindowStats[],
-  nextEnergy: number,
-  previousKind: SongSectionKind | null,
-  profile: SongProfile,
-): { kind: SongSectionKind; confidence: number } {
-  const slice = stats.filter(
-    (window) =>
-      window.startSeconds >= startSeconds && window.startSeconds < endSeconds,
-  );
-  const energy =
-    slice.reduce((sum, window) => sum + window.energy, 0) /
-    Math.max(1, slice.length);
-  const low =
-    slice.reduce((sum, window) => sum + window.low, 0) /
-    Math.max(1, slice.length);
-  const slope =
-    slice.reduce((sum, window) => sum + window.slope, 0) /
-    Math.max(1, slice.length);
-  const vocal =
-    slice.reduce((sum, window) => sum + window.vocal, 0) /
-    Math.max(1, slice.length);
-  const onset =
-    slice.reduce((sum, window) => sum + window.onsetDensity, 0) /
-    Math.max(1, slice.length);
-  const relativeStart = startSeconds / Math.max(durationSeconds, 0.001);
-  const relativeEnd = endSeconds / Math.max(durationSeconds, 0.001);
-  const highEnergy =
-    energy >= profile.energyHigh || energy >= profile.energyMid + 0.06;
-  const driving =
-    onset >= Math.max(1.15, profile.onsetMid * 0.85) || low >= profile.lowMid;
-  const quieterThanBody = energy <= profile.energyMid;
-
-  if (
-    startSeconds <= 0.05 &&
-    relativeEnd <= 0.36 &&
-    quieterThanBody &&
-    slope < 0.14 &&
-    !highEnergy
-  ) {
-    return {
-      kind: "intro",
-      confidence: clamp01(0.46 + (profile.energyMid - energy) * 0.5),
-    };
-  }
-  if (
-    relativeStart >= 0.7 &&
-    relativeEnd > 0.84 &&
-    quieterThanBody &&
-    slope <= 0.05 &&
-    energy < profile.energyHigh
-  ) {
-    return {
-      kind: "outro",
-      confidence: clamp01(0.44 + Math.max(0, -slope) * 0.5),
-    };
-  }
-  if (
-    slope > 0.05 &&
-    nextEnergy > energy + 0.04 &&
-    energy < profile.energyHigh
-  ) {
-    return { kind: "build-up", confidence: clamp01(0.42 + slope) };
-  }
-  if (
-    previousKind === "build-up" &&
-    highEnergy &&
-    nextEnergy < energy - 0.12 &&
-    endSeconds - startSeconds < 10
-  ) {
-    return { kind: "fake-drop", confidence: 0.46 };
-  }
-  if (highEnergy && driving) {
-    return {
-      kind: "drop",
-      confidence: clamp01(
-        0.5 + (energy - profile.energyMid) + Math.max(0, onset - 1.2) * 0.08,
-      ),
-    };
-  }
-  if (
-    energy <= profile.energyLow + 0.04 &&
-    (previousKind === "drop" ||
-      previousKind === "fake-drop" ||
-      previousKind === "build-up")
-  ) {
-    return {
-      kind: "break",
-      confidence: clamp01(0.44 + (profile.energyMid - energy)),
-    };
-  }
-  if (vocal > 0.35 && energy < profile.energyHigh) {
-    return { kind: "verse", confidence: clamp01(0.4 + vocal * 0.3) };
-  }
-  if (
-    energy >= profile.energyLow &&
-    energy <= profile.energyHigh &&
-    low < profile.lowMid + 0.08
-  ) {
-    return { kind: "melodic", confidence: 0.42 };
-  }
-  if (vocal > 0.2) {
-    return { kind: "verse", confidence: 0.36 };
-  }
-  if (highEnergy) {
-    return { kind: "drop", confidence: 0.4 };
-  }
-  return { kind: "unknown", confidence: 0.28 };
-}
-
-function mergeAdjacentSections(sections: SongSection[]): SongSection[] {
-  const merged: SongSection[] = [];
-  for (const section of sections) {
-    const previous = merged.at(-1);
-    if (previous && previous.kind === section.kind) {
-      previous.endSeconds = section.endSeconds;
-      previous.confidence = Math.max(previous.confidence, section.confidence);
-      continue;
-    }
-    merged.push({ ...section });
-  }
-  return merged;
 }
 
 function sectionFromRange(
@@ -309,6 +38,253 @@ function rangeContains(range: TimeRange, timeSeconds: number): boolean {
   return timeSeconds >= range.startSeconds && timeSeconds < range.endSeconds;
 }
 
+function mergeAdjacentSections(sections: SongSection[]): SongSection[] {
+  const merged: SongSection[] = [];
+  for (const section of sections) {
+    const previous = merged.at(-1);
+    if (previous && previous.kind === section.kind) {
+      previous.endSeconds = section.endSeconds;
+      previous.confidence = Math.max(previous.confidence, section.confidence);
+      continue;
+    }
+    merged.push({ ...section });
+  }
+  return merged;
+}
+
+function averageBars(
+  bars: BarFeatures[],
+  startSeconds: number,
+  endSeconds: number,
+  pick: (bar: BarFeatures) => number,
+): number {
+  const slice = bars.filter(
+    (bar) =>
+      bar.startSeconds >= startSeconds - 0.01 && bar.startSeconds < endSeconds,
+  );
+  if (slice.length === 0) {
+    return 0;
+  }
+  return slice.reduce((sum, bar) => sum + pick(bar), 0) / slice.length;
+}
+
+function labelBodySection(input: {
+  startSeconds: number;
+  endSeconds: number;
+  bars: BarFeatures[];
+  vocalRegions: VocalRegion[];
+  dropEnergy: number;
+  previousKind: SongSectionKind | null;
+}): { kind: SongSectionKind; confidence: number } {
+  const energy = averageBars(
+    input.bars,
+    input.startSeconds,
+    input.endSeconds,
+    (bar) => bar.rms,
+  );
+  const vocal = averageBars(
+    input.bars,
+    input.startSeconds,
+    input.endSeconds,
+    (bar) => bar.vocal,
+  );
+  const slope = averageBars(
+    input.bars,
+    input.startSeconds,
+    input.endSeconds,
+    (bar) => bar.slope,
+  );
+  const high = averageBars(
+    input.bars,
+    input.startSeconds,
+    input.endSeconds,
+    (bar) => bar.high,
+  );
+  const hasVocals =
+    vocal > 0.22 ||
+    input.vocalRegions.some(
+      (region) =>
+        region.startSeconds < input.endSeconds &&
+        region.endSeconds > input.startSeconds &&
+        region.endSeconds - region.startSeconds >= 0.6,
+    );
+
+  if (slope > 0.035 && high > 0.28 && energy < input.dropEnergy * 0.96) {
+    return { kind: "build-up", confidence: clamp01(0.5 + slope) };
+  }
+  if (
+    energy <= input.dropEnergy * 0.62 &&
+    (input.previousKind === "drop" ||
+      input.previousKind === "fake-drop" ||
+      input.previousKind === "build-up")
+  ) {
+    return {
+      kind: hasVocals ? "verse" : "break",
+      confidence: clamp01(0.5 + (input.dropEnergy - energy)),
+    };
+  }
+  if (hasVocals) {
+    return { kind: "verse", confidence: clamp01(0.48 + vocal * 0.4) };
+  }
+  if (energy >= input.dropEnergy * 0.82) {
+    return { kind: "drop", confidence: 0.58 };
+  }
+  return { kind: "melodic", confidence: 0.5 };
+}
+
+function snapToBars(
+  timeSeconds: number,
+  bars: BarFeatures[],
+  durationSeconds: number,
+): number {
+  if (timeSeconds <= 0.05) {
+    return 0;
+  }
+  if (timeSeconds >= durationSeconds - 0.05) {
+    return durationSeconds;
+  }
+  let best = timeSeconds;
+  let bestDistance = Infinity;
+  for (const bar of bars) {
+    const distance = Math.abs(bar.startSeconds - timeSeconds);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = bar.startSeconds;
+    }
+  }
+  return bestDistance <= 1.2 ? best : timeSeconds;
+}
+
+function uniqueSorted(values: number[], durationSeconds: number): number[] {
+  const ordered = [...values]
+    .map((value) => Math.max(0, Math.min(durationSeconds, value)))
+    .sort((a, b) => a - b);
+  const unique: number[] = [];
+  for (const value of ordered) {
+    const previous = unique.at(-1);
+    if (previous === undefined || value - previous >= 0.35) {
+      unique.push(value);
+    }
+  }
+  if ((unique[0] ?? 0) > 0) {
+    unique.unshift(0);
+  }
+  if ((unique.at(-1) ?? 0) < durationSeconds) {
+    unique.push(durationSeconds);
+  } else {
+    unique[unique.length - 1] = durationSeconds;
+  }
+  return unique;
+}
+
+function enforceIntroOutro(
+  sections: SongSection[],
+  durationSeconds: number,
+  bars: BarFeatures[],
+): SongSection[] {
+  if (sections.length === 0) {
+    const split = Math.min(
+      durationSeconds * 0.18,
+      Math.max(3, durationSeconds * 0.12),
+    );
+    return [
+      sectionFromRange("intro", 0, split, 0.4),
+      sectionFromRange("outro", split, durationSeconds, 0.4),
+    ].filter((section) => section.endSeconds - section.startSeconds > 0.2);
+  }
+
+  const next = sections.map((section) => ({ ...section }));
+  const barSeconds = Math.max(
+    1.6,
+    (bars[1]?.startSeconds ?? 2) - (bars[0]?.startSeconds ?? 0) || 2,
+  );
+  const minEdge = Math.min(
+    durationSeconds * 0.22,
+    Math.max(3.2, barSeconds * 2),
+  );
+
+  if (next.length === 1 && next[0]) {
+    const introEnd = Math.min(
+      durationSeconds * 0.28,
+      Math.max(minEdge, durationSeconds * 0.16),
+    );
+    const outroStart = Math.max(introEnd + 0.8, durationSeconds - minEdge);
+    const bodyKind =
+      next[0].kind === "intro" ||
+      next[0].kind === "outro" ||
+      next[0].kind === "unknown"
+        ? "melodic"
+        : next[0].kind;
+    return mergeAdjacentSections(
+      [
+        sectionFromRange("intro", 0, introEnd, 0.5),
+        sectionFromRange(bodyKind, introEnd, outroStart, next[0].confidence),
+        sectionFromRange("outro", outroStart, durationSeconds, 0.5),
+      ].filter((section) => section.endSeconds - section.startSeconds > 0.2),
+    );
+  }
+
+  const first = next[0];
+  if (
+    first &&
+    first.kind === "intro" &&
+    first.endSeconds < minEdge &&
+    next[1]
+  ) {
+    const following = next[1];
+    if (
+      following.kind !== "drop" &&
+      following.kind !== "intro" &&
+      following.endSeconds - first.startSeconds > minEdge
+    ) {
+      first.endSeconds = Math.min(following.endSeconds - 0.8, minEdge);
+      following.startSeconds = first.endSeconds;
+    }
+  }
+  if (first && first.kind !== "intro") {
+    if (first.endSeconds - first.startSeconds > minEdge + 2.4) {
+      const introEnd = Math.min(
+        first.endSeconds - 1.2,
+        first.startSeconds + minEdge,
+      );
+      next.unshift(sectionFromRange("intro", 0, introEnd, 0.62));
+      first.startSeconds = introEnd;
+    } else {
+      first.kind = "intro";
+      first.confidence = Math.max(first.confidence, 0.55);
+    }
+  }
+
+  const last = next.at(-1);
+  if (last && last.kind !== "outro") {
+    if (last.endSeconds - last.startSeconds > minEdge + 2.4) {
+      const outroStart = Math.max(
+        last.startSeconds + 1.2,
+        last.endSeconds - minEdge,
+      );
+      last.endSeconds = outroStart;
+      next.push(sectionFromRange("outro", outroStart, durationSeconds, 0.62));
+    } else {
+      last.kind = "outro";
+      last.confidence = Math.max(last.confidence, 0.55);
+    }
+  }
+
+  if (next[0]) {
+    next[0].startSeconds = 0;
+    next[0].kind = "intro";
+  }
+  const outro = next.at(-1);
+  if (outro) {
+    outro.endSeconds = durationSeconds;
+    outro.kind = "outro";
+  }
+
+  return mergeAdjacentSections(
+    next.filter((section) => section.endSeconds - section.startSeconds > 0.2),
+  );
+}
+
 function detectFormSections(input: {
   durationSeconds: number;
   rmsEnergy: EnergyCurve;
@@ -316,203 +292,100 @@ function detectFormSections(input: {
   dropRanges: TimeRange[];
   buildupRanges: TimeRange[];
   silenceStart: number | null;
-}): SongSection[] | null {
-  if (input.dropRanges.length === 0) {
-    return null;
-  }
-
+  bars: BarFeatures[];
+}): SongSection[] {
   const cuts = new Set<number>([0, input.durationSeconds]);
   for (const range of [...input.dropRanges, ...input.buildupRanges]) {
-    cuts.add(Math.max(0, Math.min(input.durationSeconds, range.startSeconds)));
-    cuts.add(Math.max(0, Math.min(input.durationSeconds, range.endSeconds)));
+    cuts.add(snapToBars(range.startSeconds, input.bars, input.durationSeconds));
+    cuts.add(snapToBars(range.endSeconds, input.bars, input.durationSeconds));
   }
   if (input.silenceStart !== null) {
-    cuts.add(Math.max(0, Math.min(input.durationSeconds, input.silenceStart)));
+    cuts.add(snapToBars(input.silenceStart, input.bars, input.durationSeconds));
+  }
+  for (const peak of barNoveltyPeaks(input.bars)) {
+    cuts.add(peak);
   }
 
   const firstDrop = input.dropRanges[0];
   const lastDrop = input.dropRanges.at(-1);
-  if (firstDrop && firstDrop.startSeconds > 6) {
+  if (firstDrop && firstDrop.startSeconds > 4) {
     const introEnd =
       input.buildupRanges[0]?.startSeconds ?? firstDrop.startSeconds;
-    if (introEnd > 4) {
-      cuts.add(introEnd);
-    }
+    cuts.add(snapToBars(introEnd, input.bars, input.durationSeconds));
   }
-  if (lastDrop && input.durationSeconds - lastDrop.endSeconds > 4) {
-    cuts.add(lastDrop.endSeconds);
-  }
-
-  const orderedCuts = [...cuts].sort((a, b) => a - b);
-  for (let index = 0; index < orderedCuts.length - 1; index += 1) {
-    const startSeconds = orderedCuts[index] ?? 0;
-    const endSeconds = orderedCuts[index + 1] ?? input.durationSeconds;
-    if (endSeconds - startSeconds < 8) {
-      continue;
-    }
-    const mid = (startSeconds + endSeconds) / 2;
-    if (
-      input.dropRanges.some((range) => rangeContains(range, mid)) ||
-      input.buildupRanges.some((range) => rangeContains(range, mid))
-    ) {
-      continue;
-    }
-    if (firstDrop && endSeconds <= firstDrop.startSeconds + 0.05) {
-      continue;
-    }
-    for (let time = startSeconds + 4; time < endSeconds - 3; time += 2) {
-      const previous = averageCurve(input.rmsEnergy, time - 3, time);
-      const next = averageCurve(input.rmsEnergy, time, time + 3);
-      if (Math.abs(next - previous) >= 0.1) {
-        cuts.add(time);
-      }
-    }
+  if (lastDrop && input.durationSeconds - lastDrop.endSeconds > 3) {
+    cuts.add(
+      snapToBars(lastDrop.endSeconds, input.bars, input.durationSeconds),
+    );
   }
 
-  const boundaries = [...cuts]
-    .sort((a, b) => a - b)
-    .filter((time, index, all) => {
-      const previous = all[index - 1];
-      return previous === undefined || time - previous >= 0.25;
-    });
-  if ((boundaries.at(-1) ?? 0) < input.durationSeconds) {
-    boundaries.push(input.durationSeconds);
-  }
-
+  const boundaries = uniqueSorted([...cuts], input.durationSeconds);
   const dropEnergy =
-    input.dropRanges.reduce(
-      (sum, range) =>
-        sum +
-        averageCurve(input.rmsEnergy, range.startSeconds, range.endSeconds),
-      0,
-    ) / input.dropRanges.length;
-  const sections: SongSection[] = [];
+    input.dropRanges.length > 0
+      ? input.dropRanges.reduce(
+          (sum, range) =>
+            sum +
+            averageCurve(input.rmsEnergy, range.startSeconds, range.endSeconds),
+          0,
+        ) / input.dropRanges.length
+      : averageCurve(input.rmsEnergy, 0, input.durationSeconds);
 
+  const sections: SongSection[] = [];
+  let previousKind: SongSectionKind | null = null;
   for (let index = 0; index < boundaries.length - 1; index += 1) {
     const startSeconds = boundaries[index] ?? 0;
     const endSeconds = boundaries[index + 1] ?? input.durationSeconds;
+    if (endSeconds - startSeconds < 0.35) {
+      continue;
+    }
     const mid = (startSeconds + endSeconds) / 2;
-    const energy = averageCurve(input.rmsEnergy, startSeconds, endSeconds);
-    const vocal = input.vocalRegions.some(
-      (region) =>
-        region.startSeconds < endSeconds && region.endSeconds > startSeconds,
-    );
     const inDrop = input.dropRanges.some((range) => rangeContains(range, mid));
     const inBuildup = input.buildupRanges.some((range) =>
       rangeContains(range, mid),
     );
 
+    let kind: SongSectionKind = "melodic";
+    let confidence = 0.5;
     if (inDrop) {
-      sections.push(sectionFromRange("drop", startSeconds, endSeconds, 0.86));
-      continue;
-    }
-    if (inBuildup) {
-      sections.push(
-        sectionFromRange("build-up", startSeconds, endSeconds, 0.74),
-      );
-      continue;
-    }
-    if (
+      kind = "drop";
+      confidence = 0.86;
+    } else if (inBuildup) {
+      kind = "build-up";
+      confidence = 0.74;
+    } else if (
       input.silenceStart !== null &&
       startSeconds >= input.silenceStart - 0.05
     ) {
-      sections.push(sectionFromRange("outro", startSeconds, endSeconds, 0.7));
-      continue;
-    }
-    if (
-      startSeconds <= 0.05 &&
-      firstDrop &&
-      endSeconds <= firstDrop.startSeconds + 0.05
-    ) {
-      sections.push(sectionFromRange("intro", startSeconds, endSeconds, 0.68));
-      continue;
-    }
-    if (lastDrop && startSeconds >= lastDrop.endSeconds - 0.05) {
-      sections.push(sectionFromRange("outro", startSeconds, endSeconds, 0.66));
-      continue;
-    }
-    if (energy <= dropEnergy * 0.62) {
-      sections.push(
-        sectionFromRange(
-          vocal ? "verse" : "break",
-          startSeconds,
-          endSeconds,
-          0.6,
-        ),
-      );
-      continue;
-    }
-    sections.push(
-      sectionFromRange(
-        vocal ? "verse" : "melodic",
+      kind = "outro";
+      confidence = 0.7;
+    } else if (startSeconds <= 0.05) {
+      kind = "intro";
+      confidence = 0.7;
+    } else if (lastDrop && startSeconds >= lastDrop.endSeconds - 0.05) {
+      kind = "outro";
+      confidence = 0.68;
+    } else {
+      const labeled = labelBodySection({
         startSeconds,
         endSeconds,
-        0.55,
-      ),
-    );
+        bars: input.bars,
+        vocalRegions: input.vocalRegions,
+        dropEnergy,
+        previousKind,
+      });
+      kind = labeled.kind;
+      confidence = labeled.confidence;
+    }
+
+    sections.push(sectionFromRange(kind, startSeconds, endSeconds, confidence));
+    previousKind = kind;
   }
 
-  return mergeAdjacentSections(sections);
-}
-
-function detectNoveltySections(input: {
-  durationSeconds: number;
-  rmsEnergy: EnergyCurve;
-  lowFrequencyEnergy: EnergyCurve;
-  spectralFlux: EnergyCurve;
-  onsetTimes: number[];
-  vocalRegions: VocalRegion[];
-}): SongSection[] {
-  const stats = windowsFromCurves(
+  return enforceIntroOutro(
+    mergeAdjacentSections(sections),
     input.durationSeconds,
-    input.rmsEnergy,
-    input.lowFrequencyEnergy,
-    input.spectralFlux,
-    input.onsetTimes,
-    input.vocalRegions,
+    input.bars,
   );
-  const boundaries = boundariesFromNovelty(stats, input.durationSeconds);
-  const profile = songProfile(stats);
-  const sections: SongSection[] = [];
-  let previousKind: SongSectionKind | null = null;
-
-  for (let index = 0; index < boundaries.length - 1; index += 1) {
-    const startSeconds = boundaries[index] ?? 0;
-    const endSeconds = boundaries[index + 1] ?? input.durationSeconds;
-    const nextEnd = boundaries[index + 2] ?? input.durationSeconds;
-    const nextEnergy = averageCurve(input.rmsEnergy, endSeconds, nextEnd);
-    const labeled = labelSection(
-      startSeconds,
-      endSeconds,
-      input.durationSeconds,
-      stats,
-      nextEnergy,
-      previousKind,
-      profile,
-    );
-    sections.push({
-      id: createId("sec"),
-      kind: labeled.kind,
-      startSeconds,
-      endSeconds,
-      confidence: labeled.confidence,
-      labelSource: "detected",
-    });
-    previousKind = labeled.kind;
-  }
-
-  if (sections.length === 0) {
-    sections.push({
-      id: createId("sec"),
-      kind: "unknown",
-      startSeconds: 0,
-      endSeconds: input.durationSeconds,
-      confidence: 0.2,
-      labelSource: "detected",
-    });
-  }
-
-  return mergeAdjacentSections(sections);
 }
 
 export function detectSongSections(input: {
@@ -526,19 +399,17 @@ export function detectSongSections(input: {
   dropRanges?: TimeRange[];
   buildupRanges?: TimeRange[];
   silenceStart?: number | null;
+  bars?: BarFeatures[];
 }): SongSection[] {
-  const formSections = detectFormSections({
+  return detectFormSections({
     durationSeconds: input.durationSeconds,
     rmsEnergy: input.rmsEnergy,
     vocalRegions: input.vocalRegions,
     dropRanges: input.dropRanges ?? [],
     buildupRanges: input.buildupRanges ?? [],
     silenceStart: input.silenceStart ?? null,
+    bars: input.bars ?? [],
   });
-  if (formSections && formSections.length > 0) {
-    return formSections;
-  }
-  return detectNoveltySections(input);
 }
 
 export function replaceSectionBoundary(
@@ -635,8 +506,8 @@ export function analysisNotes(
   analysis: Pick<AudioAnalysis, "engine">,
 ): string[] {
   const notes = [
-    "Section labels combine energy, low-frequency content, transient density, slope, and vocal activity. They are estimates, not guaranteed musical form.",
-    "Kick, snare, hi-hat, bass, synth, riser, and impact events come from heuristic DSP, not a drum classifier model.",
+    "Sections follow bar-level energy, kick density, vocal occupancy, build-ups, and drops. Every song is labeled with an intro and an outro.",
+    "Kick, snare, hi-hat, bass, synth, riser, and impact events come from band-limited onset DSP, not a drum classifier model.",
   ];
   if (analysis.engine.vocals === "silero-vad") {
     notes.push(
@@ -649,11 +520,11 @@ export function analysisNotes(
   }
   if (analysis.engine.rhythm === "essentia.js") {
     notes.push(
-      "BPM was estimated with Essentia.js RhythmExtractor2013, then beats were snapped to a phase-aligned grid.",
+      "BPM combines Essentia.js with kick-interval checks and a fine tempo search, then beats are locked to a kick-aligned grid.",
     );
   } else {
     notes.push(
-      "Essentia.js was unavailable, so BPM used the local DSP fallback and beats were snapped to a phase-aligned grid.",
+      "Essentia.js was unavailable, so BPM used kick-aware DSP and beats were locked to a kick-aligned grid.",
     );
   }
   return notes;

@@ -46,16 +46,16 @@ Audio blobs are stored in IndexedDB. Projects keep metadata, analysis, and gener
 
 ## Audio analysis
 
-Decoding uses the browser Web Audio API. Heavy analysis runs in workers:
+Decoding uses the browser Web Audio API. Heavy analysis prefers workers and falls back to the main thread if a worker does not respond:
 
-- Essentia.js worker: BPM, beat timestamps, onsets
-- Analysis worker: spectral features, transients, heuristic sound events, section detection, optional Silero VAD
+- Essentia.js: BPM, beat timestamps, onsets
+- Local DSP: band-limited kick, snare, and hat onsets, energy curves, bar-level structure, and optional Silero VAD
 
-Kick, snare, hi-hat, bass, synth, riser, and impact labels are heuristic DSP detections. Vocal regions use Silero VAD when the local ONNX model loads. The UI distinguishes these sources.
+Tempo is checked against kick intervals, then refined to a precise BPM so the grid does not drift. Beats are locked to a kick-aligned grid, and kicks are placed on beats that carry a local low-frequency onset. Song form always includes an intro and an outro, with build-ups, drops, verses, and breaks placed from energy, low end, and vocal occupancy. Vocal regions use Silero VAD when the local ONNX model loads. The UI distinguishes these sources.
 
 ## Show generation and playback
 
-The generator converts analysis, sections, and fixture groups into time-evaluable lighting effects. Each section keeps one pattern and palette, while beat events only pulse dimmer and intensity follows local energy. The generated show also stores beat times, section pulse amounts, and energy curves so playback can dim and chase against the music. The same analysis and seed produce the same show.
+The generator programs fixtures the way a lighting desk does: moving heads and lasers recall position palettes such as aerial, fan, cross, and audience. Intros, outros, and breaks hold those looks. Build-ups ramp intensity, accelerate a tempo-synced sweep, and chase the rig into the drop. Drops stack larger tempo-synced relative movement on the current palette, bump dimmers on the beat, and hit blinders and strobes. Kick shake is not used. The generated show stores beat times, drum events, vocal regions, section pulse amounts, and energy curves so intensity follows the music. The same analysis and seed produce the same show.
 
 Playback uses the HTML audio element as the authoritative clock. `requestAnimationFrame` reads `audio.currentTime` and evaluates fixture states from the show timeline, so pause, resume, and seeking stay aligned. Moving heads slew toward those targets at realistic pan and tilt speeds, and they snap only when playback seeks.
 

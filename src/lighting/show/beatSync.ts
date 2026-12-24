@@ -1,5 +1,5 @@
-import { clamp01 } from "@/core/math";
 import type { AudioAnalysis, SongSection } from "@/audio/types";
+import { clamp01 } from "@/core/math";
 import type { ShowEnergyCurve, ShowSectionFeel } from "@/lighting/show/types";
 
 export interface ShowPhrase {
@@ -16,7 +16,10 @@ export function beatTimesFromAnalysis(analysis: AudioAnalysis): number[] {
       .sort((a, b) => a - b);
   }
 
-  const interval = analysis.beatGrid.intervalSeconds > 0 ? analysis.beatGrid.intervalSeconds : 0.5;
+  const interval =
+    analysis.beatGrid.intervalSeconds > 0
+      ? analysis.beatGrid.intervalSeconds
+      : 0.5;
   const origin = Math.max(0, analysis.beatGrid.originSeconds);
   const times: number[] = [];
   for (let time = origin; time < analysis.durationSeconds; time += interval) {
@@ -25,7 +28,10 @@ export function beatTimesFromAnalysis(analysis: AudioAnalysis): number[] {
   return times;
 }
 
-export function lastBeatIndex(beatTimes: readonly number[], timeSeconds: number): number {
+export function lastBeatIndex(
+  beatTimes: readonly number[],
+  timeSeconds: number,
+): number {
   let low = 0;
   let high = beatTimes.length - 1;
   let found = -1;
@@ -53,9 +59,11 @@ export function nearestBeatTime(
   }
   const index = lastBeatIndex(beatTimes, timeSeconds);
   const previous = index >= 0 ? (beatTimes[index] ?? timeSeconds) : null;
-  const next = index + 1 < beatTimes.length ? (beatTimes[index + 1] ?? null) : null;
+  const next =
+    index + 1 < beatTimes.length ? (beatTimes[index + 1] ?? null) : null;
   const candidates = [previous, next].filter(
-    (beat): beat is number => beat !== null && beat >= startSeconds - 0.02 && beat <= endSeconds + 0.02,
+    (beat): beat is number =>
+      beat !== null && beat >= startSeconds - 0.02 && beat <= endSeconds + 0.02,
   );
   if (candidates.length === 0) {
     return timeSeconds;
@@ -65,7 +73,11 @@ export function nearestBeatTime(
   );
 }
 
-export function beatIntervalSeconds(beatTimes: readonly number[], index: number, bpm: number): number {
+export function beatIntervalSeconds(
+  beatTimes: readonly number[],
+  index: number,
+  bpm: number,
+): number {
   const current = beatTimes[index];
   const next = beatTimes[index + 1];
   if (current !== undefined && next !== undefined && next > current) {
@@ -90,12 +102,18 @@ export function beatEnvelope(
   return Math.exp(-since * (decay / interval));
 }
 
-export function sampleShowCurve(curve: ShowEnergyCurve | undefined, timeSeconds: number): number {
+export function sampleShowCurve(
+  curve: ShowEnergyCurve | undefined,
+  timeSeconds: number,
+): number {
   if (!curve || curve.values.length === 0 || curve.hopSeconds <= 0) {
     return 0.5;
   }
   const position = timeSeconds / curve.hopSeconds;
-  const index = Math.max(0, Math.min(curve.values.length - 1, Math.floor(position)));
+  const index = Math.max(
+    0,
+    Math.min(curve.values.length - 1, Math.floor(position)),
+  );
   const next = Math.min(curve.values.length - 1, index + 1);
   const mix = clamp01(position - index);
   const a = curve.values[index] ?? 0;
@@ -112,7 +130,10 @@ export function averageShowCurve(
     return 0.5;
   }
   const start = Math.max(0, Math.floor(startSeconds / curve.hopSeconds));
-  const end = Math.min(curve.values.length, Math.ceil(endSeconds / curve.hopSeconds));
+  const end = Math.min(
+    curve.values.length,
+    Math.ceil(endSeconds / curve.hopSeconds),
+  );
   if (end <= start) {
     return sampleShowCurve(curve, startSeconds);
   }
@@ -142,7 +163,26 @@ export function phraseBeatCount(kind: SongSection["kind"]): number {
   }
 }
 
-export function sectionFeelForKind(kind: SongSection["kind"]): Omit<ShowSectionFeel, "startSeconds" | "endSeconds"> {
+export function lookBeatCount(kind: SongSection["kind"]): number {
+  switch (kind) {
+    case "intro":
+    case "outro":
+    case "build-up":
+      return 32;
+    case "drop":
+    case "verse":
+    case "break":
+    case "melodic":
+    case "unknown":
+      return 16;
+    default:
+      return 16;
+  }
+}
+
+export function sectionFeelForKind(
+  kind: SongSection["kind"],
+): Omit<ShowSectionFeel, "startSeconds" | "endSeconds"> {
   switch (kind) {
     case "intro":
       return { kind, pulseAmount: 0.32, energyFollow: 0.42 };
@@ -169,7 +209,8 @@ export function phrasesForSection(
   phraseBeats: number,
 ): ShowPhrase[] {
   const beats = beatTimes.filter(
-    (time) => time >= section.startSeconds - 0.001 && time < section.endSeconds - 0.001,
+    (time) =>
+      time >= section.startSeconds - 0.001 && time < section.endSeconds - 0.001,
   );
   if (beats.length < 2) {
     return [
@@ -185,8 +226,10 @@ export function phrasesForSection(
   for (let beatIndex = 0; beatIndex < beats.length; beatIndex += phraseBeats) {
     const startBeat = beats[beatIndex] ?? section.startSeconds;
     const endBeat = beats[beatIndex + phraseBeats] ?? section.endSeconds;
-    const startSeconds = phrases.length === 0 ? section.startSeconds : startBeat;
-    const endSeconds = beatIndex + phraseBeats >= beats.length ? section.endSeconds : endBeat;
+    const startSeconds =
+      phrases.length === 0 ? section.startSeconds : startBeat;
+    const endSeconds =
+      beatIndex + phraseBeats >= beats.length ? section.endSeconds : endBeat;
     if (endSeconds - startSeconds > 0.04) {
       phrases.push({
         startSeconds,
@@ -217,7 +260,10 @@ export function sectionFeelAt(
     return null;
   }
   return (
-    feels.find((feel) => timeSeconds >= feel.startSeconds && timeSeconds < feel.endSeconds) ??
+    feels.find(
+      (feel) =>
+        timeSeconds >= feel.startSeconds && timeSeconds < feel.endSeconds,
+    ) ??
     feels.at(-1) ??
     null
   );

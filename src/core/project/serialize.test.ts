@@ -1,3 +1,5 @@
+import { analyzePcm } from "@/audio/analysis/analyzePcm";
+import { createStructuredTrack, TEST_SAMPLE_RATE } from "@/audio/testFixtures";
 import { createLightingProject } from "@/core/project/createProject";
 import {
   deserializeProject,
@@ -5,6 +7,8 @@ import {
   serializeProject,
   serializeProjectJson,
 } from "@/core/project/serialize";
+import { generateProjectShow } from "@/core/project/showMutations";
+import { DEFAULT_SHOW_SETTINGS } from "@/lighting/show/types";
 import { describe, expect, it } from "vitest";
 
 describe("project serialization", () => {
@@ -227,6 +231,49 @@ describe("project serialization", () => {
     ).toBe(false);
     expect(
       restored.project.fixtures.some((fixture) => fixture.type === "laser"),
+    ).toBe(true);
+  });
+
+  it("regenerates a stale generated show onto held position looks", () => {
+    const project = createLightingProject("Stale Show");
+    const analysis = analyzePcm({
+      samples: createStructuredTrack(),
+      sampleRate: TEST_SAMPLE_RATE,
+    });
+    const withShow = generateProjectShow(
+      { ...project, analysis },
+      { ...DEFAULT_SHOW_SETTINGS, seed: 4 },
+    );
+    const generated = withShow.show.generated;
+    expect(generated).not.toBeNull();
+    if (!generated) {
+      return;
+    }
+
+    const restored = deserializeProject({
+      format: "fls-project",
+      schemaVersion: 6,
+      project: {
+        ...withShow,
+        show: {
+          ...withShow.show,
+          generated: {
+            ...generated,
+            schemaVersion: 3,
+          },
+        },
+      },
+    });
+
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) {
+      return;
+    }
+    expect(restored.project.show.generated?.schemaVersion).toBe(6);
+    expect(
+      restored.project.show.generated?.effects.some(
+        (effect) => effect.type === "position",
+      ),
     ).toBe(true);
   });
 

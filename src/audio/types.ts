@@ -1,4 +1,4 @@
-export const AUDIO_ANALYSIS_VERSION = 1;
+export const AUDIO_ANALYSIS_VERSION = 3;
 
 export type AudioFormat = "mp3" | "wav" | "flac" | "unknown";
 

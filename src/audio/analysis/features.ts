@@ -14,6 +14,9 @@ export interface FrameFeatures {
   lowFrequencyEnergy: number[];
   lowMidFrequencyEnergy: number[];
   spectralFlux: number[];
+  lowFlux: number[];
+  midFlux: number[];
+  highFlux: number[];
   centroidHz: number[];
   highFrequencyEnergy: number[];
   midFrequencyEnergy: number[];
@@ -85,6 +88,9 @@ export function extractFrameFeatures(samples: Float32Array, sampleRate: number):
   const lowFrequencyEnergy: number[] = [];
   const lowMidFrequencyEnergy: number[] = [];
   const spectralFlux: number[] = [];
+  const lowFlux: number[] = [];
+  const midFlux: number[] = [];
+  const highFlux: number[] = [];
   const centroidHz: number[] = [];
   const highFrequencyEnergy: number[] = [];
   const midFrequencyEnergy: number[] = [];
@@ -122,11 +128,29 @@ export function extractFrameFeatures(samples: Float32Array, sampleRate: number):
     times.push((start + FEATURE_FRAME_SIZE / 2) / sampleRate);
     rms.push(Math.sqrt(squareSum / FEATURE_FRAME_SIZE));
     spectralEnergy.push(energy);
-    lowFrequencyEnergy.push(bandEnergy(magnitudes, sampleRate, FEATURE_FRAME_SIZE, 20, 150));
+    const low = bandEnergy(magnitudes, sampleRate, FEATURE_FRAME_SIZE, 20, 150);
+    const mid = bandEnergy(magnitudes, sampleRate, FEATURE_FRAME_SIZE, 400, 2500);
+    const high = bandEnergy(magnitudes, sampleRate, FEATURE_FRAME_SIZE, 5000, 14000);
+    lowFrequencyEnergy.push(low);
     lowMidFrequencyEnergy.push(bandEnergy(magnitudes, sampleRate, FEATURE_FRAME_SIZE, 140, 500));
-    midFrequencyEnergy.push(bandEnergy(magnitudes, sampleRate, FEATURE_FRAME_SIZE, 400, 2500));
-    highFrequencyEnergy.push(bandEnergy(magnitudes, sampleRate, FEATURE_FRAME_SIZE, 5000, 14000));
+    midFrequencyEnergy.push(mid);
+    highFrequencyEnergy.push(high);
     spectralFlux.push(flux);
+    lowFlux.push(
+      previous
+        ? Math.max(0, low - bandEnergy(previous, sampleRate, FEATURE_FRAME_SIZE, 20, 150))
+        : 0,
+    );
+    midFlux.push(
+      previous
+        ? Math.max(0, mid - bandEnergy(previous, sampleRate, FEATURE_FRAME_SIZE, 400, 2500))
+        : 0,
+    );
+    highFlux.push(
+      previous
+        ? Math.max(0, high - bandEnergy(previous, sampleRate, FEATURE_FRAME_SIZE, 5000, 14000))
+        : 0,
+    );
     centroidHz.push(energy > 0 ? weighted / Math.sqrt(energy) : 0);
     BANDS.forEach((band, index) => {
       bandSums[index] = (bandSums[index] ?? 0) + bandEnergy(magnitudes, sampleRate, FEATURE_FRAME_SIZE, band.low, band.high);
@@ -143,6 +167,9 @@ export function extractFrameFeatures(samples: Float32Array, sampleRate: number):
     lowFrequencyEnergy,
     lowMidFrequencyEnergy,
     spectralFlux,
+    lowFlux,
+    midFlux,
+    highFlux,
     centroidHz,
     highFrequencyEnergy,
     midFrequencyEnergy,
