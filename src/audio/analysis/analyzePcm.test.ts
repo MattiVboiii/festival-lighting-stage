@@ -148,8 +148,16 @@ describe("local audio analysis", () => {
     expect(analysis.bpm).toBeGreaterThan(118);
     expect(analysis.bpm).toBeLessThan(140);
     const drop = analysis.sections.find((section) => section.kind === "drop");
+    const buildup = analysis.sections.find(
+      (section) => section.kind === "build-up",
+    );
     expect(drop).toBeDefined();
+    expect(buildup).toBeDefined();
     expect(drop?.startSeconds ?? 0).toBeGreaterThan(20);
+    if (drop && buildup) {
+      expect(buildup.endSeconds).toBeCloseTo(drop.startSeconds, 0.6);
+      expect(buildup.startSeconds).toBeGreaterThan(14);
+    }
     expect(drop?.endSeconds ?? 0).toBeLessThan(42);
     const kicks = analysis.soundEvents.filter(
       (event) => event.soundClass === "kick",

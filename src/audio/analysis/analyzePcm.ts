@@ -1,4 +1,5 @@
 import {
+  beatLowEnvelope,
   detectBuildupRanges,
   detectDropRanges,
   extractBarFeatures,
@@ -243,8 +244,24 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
     vocalRegions: rawVocalRegions,
     kickTimes,
   });
-  const dropRanges = detectDropRanges(bars);
-  const buildupRanges = detectBuildupRanges(bars, dropRanges);
+  const beatLow = beatLowEnvelope(grid.beats, features);
+  const musicEndSeconds =
+    trailingSilenceStart(bars, durationSeconds) ?? durationSeconds;
+  const beatLowActive = beatLow.filter(
+    (_, index) => (grid.beats[index] ?? 0) < musicEndSeconds,
+  );
+  const bassDrive = percentile(beatLowActive, 0.9);
+  const bassOn = beatLow.map((value) => value > bassDrive * 0.55);
+  const dropRanges = detectDropRanges(bars, {
+    durationSeconds,
+    beats: grid.beats,
+    bassOn,
+  });
+  const buildupRanges = detectBuildupRanges(
+    bars,
+    dropRanges,
+    durationSeconds,
+  );
   const silenceStart = trailingSilenceStart(bars, durationSeconds);
   const vocalRegions = rawVocalRegions.filter((region) => {
     if (silenceStart !== null && region.startSeconds >= silenceStart - 0.05) {

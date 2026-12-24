@@ -1,3 +1,4 @@
+import { detectBassDips } from "@/audio/analysis/bars";
 import type { AudioAnalysis, SongSection } from "@/audio/types";
 import { createId, nowIso } from "@/core/ids";
 import { rgb } from "@/core/math";
@@ -6,6 +7,7 @@ import { assignShowFixtureGroups } from "@/lighting/show/assignGroups";
 import {
   beatTimesFromAnalysis,
   nearestBeatTime,
+  sampleShowCurve,
   sectionFeelForKind,
 } from "@/lighting/show/beatSync";
 import { groupIds, ids, makeEffect } from "@/lighting/show/factory";
@@ -28,6 +30,15 @@ function nearBeat(beatTimes: number[], timeSeconds: number): boolean {
     timeSeconds + 0.08,
   );
   return Math.abs(snapped - timeSeconds) <= 0.08;
+}
+
+function dropRangesFromSections(analysis: AudioAnalysis) {
+  return analysis.sections
+    .filter((section) => section.kind === "drop")
+    .map((section) => ({
+      startSeconds: section.startSeconds,
+      endSeconds: section.endSeconds,
+    }));
 }
 
 function eventEffects(
@@ -53,6 +64,26 @@ function eventEffects(
   );
   const vocals = analysis.vocalRegions;
   const beatTimes = beatTimesFromAnalysis(analysis);
+  const beatPeriod =
+    analysis.beatGrid.intervalSeconds > 0
+      ? analysis.beatGrid.intervalSeconds
+      : analysis.bpm > 0
+        ? 60 / analysis.bpm
+        : 0.5;
+  const beatLow = beatTimes.map((beat) =>
+    sampleShowCurve(analysis.lowFrequencyEnergy, beat),
+  );
+  const dropRanges = dropRangesFromSections(analysis);
+  const musicEndSeconds =
+    analysis.sections.find((section) => section.kind === "outro")?.startSeconds ??
+    analysis.durationSeconds;
+  const bassDips = detectBassDips({
+    beats: beatTimes,
+    beatLow,
+    beatPeriod,
+    musicEndSeconds,
+    dropRanges,
+  });
   let lastSnarePulse = -1;
 
   kicks.forEach((kick) => {
@@ -67,27 +98,33 @@ function eventEffects(
       section?.kind === "outro";
     const dropHit = section?.kind === "drop" || section?.kind === "fake-drop";
     const buildupHit = section?.kind === "build-up";
+    if (quiet || section?.kind === "verse" || section?.kind === "melodic") {
+      return;
+    }
     const kickTime = nearestBeatTime(
       beatTimes,
       kick.timeSeconds,
       kick.timeSeconds - 0.08,
       kick.timeSeconds + 0.08,
     );
+    const targets = dropHit ? beams : buildupHit ? beams : bars;
     const effect = makeEffect(
       rng,
-      "impact",
+      dropHit ? "pulse" : "impact",
       kickTime,
-      0.16,
-      dropHit || buildupHit ? [...beams, ...spots] : beams,
-      groupIds(assignments, ["rear-beams", "front-moving-heads"]),
+      dropHit ? 0.1 : 0.16,
+      targets,
+      groupIds(
+        assignments,
+        dropHit ? ["rear-beams"] : buildupHit ? ["rear-beams"] : ["led-bars"],
+      ),
       settings,
       {
         intensity:
-          (quiet ? 0.28 : dropHit ? 0.92 : buildupHit ? 0.74 : 0.55) +
-          kick.confidence * 0.35,
+          (dropHit ? 0.68 : buildupHit ? 0.58 : 0.42) + kick.confidence * 0.22,
         color: rgb(1, 0.85, 0.4),
         fadeInSeconds: 0.01,
-        fadeOutSeconds: 0.12,
+        fadeOutSeconds: 0.1,
       },
     );
     if (effect) {
@@ -136,64 +173,37 @@ function eventEffects(
     }
   });
 
-  analysis.sections
-    .filter((section) => section.kind === "drop")
-    .forEach((section) => {
-      const hop = analysis.lowFrequencyEnergy.hopSeconds;
-      const startIndex = Math.max(0, Math.floor(section.startSeconds / hop));
-      const endIndex = Math.min(
-        analysis.lowFrequencyEnergy.values.length,
-        Math.ceil(section.endSeconds / hop),
-      );
-      let lowSum = 0;
-      let lowCount = 0;
-      for (let index = startIndex; index < endIndex; index += 1) {
-        lowSum += analysis.lowFrequencyEnergy.values[index] ?? 0;
-        lowCount += 1;
-      }
-      const lowAverage = lowCount > 0 ? lowSum / lowCount : 0;
-      let cutStart: number | null = null;
-      for (let index = startIndex; index <= endIndex; index += 1) {
-        const time = index * hop;
-        const low = analysis.lowFrequencyEnergy.values[index] ?? 0;
-        const inCut = index < endIndex && low < lowAverage * 0.45;
-        if (inCut && cutStart === null) {
-          cutStart = time;
-        }
-        if ((!inCut || index === endIndex) && cutStart !== null) {
-          const duration = time - cutStart;
-          if (duration >= 0.45 && duration <= 2.6) {
-            const blackout = makeEffect(
-              rng,
-              "blackout",
-              cutStart,
-              Math.min(0.16, duration * 0.3),
-              [...beams, ...spots, ...bars, ...blinders, ...strobes],
-              [],
-              settings,
-              { intensity: 1, fadeInSeconds: 0.01, fadeOutSeconds: 0.01 },
-            );
-            const impact = makeEffect(
-              rng,
-              "impact",
-              cutStart + duration,
-              0.28,
-              [...beams, ...blinders],
-              groupIds(assignments, ["rear-beams", "blinders"]),
-              settings,
-              { intensity: 1 },
-            );
-            if (blackout) {
-              effects.push(blackout);
-            }
-            if (impact) {
-              effects.push(impact);
-            }
-          }
-          cutStart = null;
-        }
-      }
-    });
+  bassDips.forEach((dip) => {
+    const dipDuration = Math.max(0.05, dip.endSeconds - dip.startSeconds);
+    const blackout = makeEffect(
+      rng,
+      "blackout",
+      dip.startSeconds,
+      Math.min(0.14, dipDuration * 0.55),
+      [...beams, ...spots, ...bars, ...blinders, ...strobes],
+      [],
+      settings,
+      { intensity: 1, fadeInSeconds: 0.01, fadeOutSeconds: 0.01 },
+    );
+    const flash = makeEffect(
+      rng,
+      dip.kind === "pre-drop" ? "blinder-hit" : "impact",
+      dip.endSeconds,
+      dip.kind === "pre-drop" ? 0.2 : 0.26,
+      dip.kind === "pre-drop"
+        ? [...blinders, ...beams]
+        : [...beams, ...blinders],
+      groupIds(assignments, ["blinders", "rear-beams"]),
+      settings,
+      { intensity: 1, fadeInSeconds: 0.01, fadeOutSeconds: 0.08 },
+    );
+    if (blackout) {
+      effects.push(blackout);
+    }
+    if (flash) {
+      effects.push(flash);
+    }
+  });
 
   analysis.sections
     .filter((section) => section.kind === "build-up")

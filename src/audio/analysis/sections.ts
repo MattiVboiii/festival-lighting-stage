@@ -506,7 +506,7 @@ export function analysisNotes(
   analysis: Pick<AudioAnalysis, "engine">,
 ): string[] {
   const notes = [
-    "Sections follow bar-level energy, kick density, vocal occupancy, build-ups, and drops. Every song is labeled with an intro and an outro.",
+    "Sections follow bar-level loudness, crest factor, low-end energy, vocal occupancy, build-ups, and drops. Every song is labeled with an intro and an outro.",
     "Kick, snare, hi-hat, bass, synth, riser, and impact events come from band-limited onset DSP, not a drum classifier model.",
   ];
   if (analysis.engine.vocals === "silero-vad") {
