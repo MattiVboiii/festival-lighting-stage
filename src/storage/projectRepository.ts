@@ -6,6 +6,7 @@ import {
   toProjectSummary,
 } from "@/core/project/serialize";
 import type { LightingProject, ProjectSummary } from "@/core/project/types";
+import { deleteProjectAudio } from "@/storage/audioRepository";
 import { getDatabase, type ProjectRecord } from "@/storage/db";
 import { StorageError, toErrorMessage } from "@/storage/errors";
 
@@ -91,6 +92,7 @@ export async function renameStoredProject(
 export async function deleteProject(projectId: string): Promise<void> {
   try {
     await getDatabase().projects.delete(projectId);
+    await deleteProjectAudio(projectId);
   } catch (error) {
     throw new StorageError("write-failed", toErrorMessage(error), { cause: error });
   }

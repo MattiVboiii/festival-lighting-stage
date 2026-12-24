@@ -173,5 +173,33 @@ export function validateLightingProject(value: unknown): ValidationResult {
     return { ok: false, error: "Show data is invalid." };
   }
 
+  if (value.show.generated !== null && value.show.generated !== undefined) {
+    if (!isRecord(value.show.generated) || !Array.isArray(value.show.generated.effects)) {
+      return { ok: false, error: "Generated show data is invalid." };
+    }
+  }
+
+  if (value.audio !== null && value.audio !== undefined) {
+    if (
+      !isRecord(value.audio) ||
+      !isNonEmptyString(value.audio.id) ||
+      typeof value.audio.fileName !== "string" ||
+      typeof value.audio.durationSeconds !== "number"
+    ) {
+      return { ok: false, error: "Audio asset metadata is invalid." };
+    }
+  }
+
+  if (value.analysis !== null && value.analysis !== undefined) {
+    if (
+      !isRecord(value.analysis) ||
+      typeof value.analysis.bpm !== "number" ||
+      !Array.isArray(value.analysis.beats) ||
+      !Array.isArray(value.analysis.sections)
+    ) {
+      return { ok: false, error: "Audio analysis data is invalid." };
+    }
+  }
+
   return { ok: true, project: value as unknown as LightingProject };
 }

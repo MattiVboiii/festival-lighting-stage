@@ -16,6 +16,9 @@ import { InspectorPanel } from "@/ui/editor/InspectorPanel";
 import { SettingsDialog } from "@/ui/editor/SettingsDialog";
 import { TopToolbar } from "@/ui/editor/TopToolbar";
 import { ViewportHud } from "@/ui/editor/ViewportHud";
+import { ShowClock } from "@/audio/playback/ShowClock";
+import { disposeMusicSession, pauseShow, playShow, restoreProjectAudio } from "@/audio/session";
+import { usePlaybackStore } from "@/state/playbackStore";
 
 export function EditorShell({ projectId }: { projectId: string }) {
   const project = useProjectStore((state) => state.project);
@@ -39,6 +42,7 @@ export function EditorShell({ projectId }: { projectId: string }) {
         const loaded = await loadProject(projectId);
         if (!cancelled) {
           setProject(loaded);
+          await restoreProjectAudio(loaded.id, loaded.audio);
         }
       } catch (error) {
         if (!cancelled) {
@@ -51,6 +55,7 @@ export function EditorShell({ projectId }: { projectId: string }) {
 
     return () => {
       cancelled = true;
+      disposeMusicSession();
     };
   }, [projectId, setLoadError, setProject]);
 
@@ -103,6 +108,14 @@ export function EditorShell({ projectId }: { projectId: string }) {
       if (event.key === "Escape") {
         clearSelection();
       }
+      if (event.key === " " || event.code === "Space") {
+        event.preventDefault();
+        if (usePlaybackStore.getState().status === "playing") {
+          pauseShow();
+        } else {
+          void playShow();
+        }
+      }
     };
 
     window.addEventListener("keydown", onKeyDown);
@@ -131,6 +144,7 @@ export function EditorShell({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#0d0f13] text-zinc-200">
+      <ShowClock />
       <TopToolbar />
       <div className="flex min-h-0 flex-1">
         {leftOpen ? (

@@ -10,14 +10,29 @@ export interface ProjectRecord {
   payload: SerializedProject;
 }
 
+export interface AudioAssetRecord {
+  id: string;
+  projectId: string;
+  fileName: string;
+  mimeType: string;
+  byteSize: number;
+  blob: Blob;
+}
+
 export class FestivalLightingDatabase extends Dexie {
   projects!: EntityTable<ProjectRecord, "id">;
+  audioAssets!: EntityTable<AudioAssetRecord, "id">;
 
   constructor(name = "festival-lighting-studio") {
     super(name);
 
     this.version(1).stores({
       projects: "id, name, updatedAt",
+    });
+
+    this.version(2).stores({
+      projects: "id, name, updatedAt",
+      audioAssets: "id, projectId",
     });
   }
 }

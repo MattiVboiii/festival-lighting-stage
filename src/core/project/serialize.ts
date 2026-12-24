@@ -5,6 +5,7 @@ import {
   type ProjectSummary,
   type SerializedProject,
 } from "@/core/project/types";
+import { migrateProjectData } from "@/core/project/migrate";
 import { validateLightingProject, type ValidationResult } from "@/core/project/validate";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -32,14 +33,15 @@ export function deserializeProject(value: unknown): ValidationResult {
     return { ok: false, error: "File is not a Festival Lighting Studio project." };
   }
 
-  if (value.schemaVersion !== PROJECT_SCHEMA_VERSION) {
+  if (value.schemaVersion !== PROJECT_SCHEMA_VERSION && value.schemaVersion !== 1) {
     return {
       ok: false,
       error: `Unsupported project schema version: ${String(value.schemaVersion)}.`,
     };
   }
 
-  return validateLightingProject(value.project);
+  const migrated = migrateProjectData(value.project);
+  return validateLightingProject(migrated);
 }
 
 export function deserializeProjectJson(json: string): ValidationResult {

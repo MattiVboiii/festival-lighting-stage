@@ -13,6 +13,7 @@ function createEmptyShow(): LightingShow {
     id: createId("show"),
     name: "Main Show",
     cues: [],
+    generated: null,
   };
 }
 
@@ -34,5 +35,7 @@ export function createLightingProject(name: string): LightingProject {
       defaultColor: { ...profile.defaultColor },
     })),
     show: createEmptyShow(),
+    audio: null,
+    analysis: null,
   };
 }

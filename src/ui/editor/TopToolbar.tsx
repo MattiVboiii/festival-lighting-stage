@@ -10,7 +10,10 @@ import {
   Settings,
   Undo2,
 } from "lucide-react";
+import { formatDuration } from "@/audio/formats";
+import { sectionAtTime } from "@/audio/analysis/sections";
 import { useEditorStore } from "@/state/editorStore";
+import { usePlaybackStore } from "@/state/playbackStore";
 import { useProjectStore } from "@/state/projectStore";
 import { saveNow } from "@/state/persistence";
 
@@ -25,6 +28,10 @@ export function TopToolbar() {
   const saveStatus = useEditorStore((state) => state.saveStatus);
   const saveError = useEditorStore((state) => state.saveError);
   const setSettingsOpen = useEditorStore((state) => state.setSettingsOpen);
+  const currentTime = usePlaybackStore((state) => state.currentTime);
+  const analysis = useProjectStore((state) => state.project?.analysis ?? null);
+  const generated = useProjectStore((state) => state.project?.show.generated ?? null);
+  const currentSection = analysis ? sectionAtTime(analysis.sections, currentTime) : null;
 
   const statusLabel =
     saveStatus === "saving"
@@ -85,6 +92,13 @@ export function TopToolbar() {
       </ToolbarButton>
 
       <div className="h-5 w-px bg-zinc-800" />
+
+      <div className="hidden items-center gap-2 px-2 text-[10px] uppercase tracking-wide text-zinc-500 lg:flex">
+        <span>{formatDuration(currentTime)}</span>
+        <span>{analysis ? `${analysis.bpm.toFixed(1)} BPM` : "No BPM"}</span>
+        <span>{currentSection?.kind ?? "No section"}</span>
+        <span>{generated ? "Show ready" : "No show"}</span>
+      </div>
 
       <ToolbarButton label="Save" onClick={() => void saveNow()}>
         <Save size={14} />

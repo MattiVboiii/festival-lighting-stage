@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { rgbToHex } from "@/renderer/coords";
 import type { FixtureState, FixtureType } from "@/lighting/types";
+import { getLiveFixtureState } from "@/state/playbackStore";
 
 interface BeamConeProps {
   type: FixtureType;
-  state: FixtureState;
+  fixtureId: string;
+  fallbackState: FixtureState;
   beamAngle: number;
 }
 
@@ -28,11 +31,11 @@ function beamLength(type: FixtureType): number {
   }
 }
 
-export function BeamCone({ type, state, beamAngle }: BeamConeProps) {
+export function BeamCone({ type, fixtureId, fallbackState, beamAngle }: BeamConeProps) {
   const length = beamLength(type);
-  const radius = Math.tan((beamAngle * Math.PI) / 360) * length * (0.45 + state.zoom);
-  const color = rgbToHex(state.color.r, state.color.g, state.color.b);
-  const opacity = Math.max(0.03, state.dimmer * (type === "moving-head-beam" ? 0.18 : 0.1));
+  const meshRef = useRef<THREE.Mesh>(null);
+  const materialRef = useRef<THREE.MeshBasicMaterial>(null);
+  const radius = Math.tan((beamAngle * Math.PI) / 360) * length * (0.45 + fallbackState.zoom);
 
   const geometry = useMemo(() => {
     const cone = new THREE.ConeGeometry(radius, length, type === "moving-head-beam" ? 12 : 16, 1, true);
@@ -47,16 +50,25 @@ export function BeamCone({ type, state, beamAngle }: BeamConeProps) {
     };
   }, [geometry]);
 
-  if (state.dimmer <= 0.02) {
-    return null;
-  }
+  useFrame(() => {
+    const state = getLiveFixtureState(fixtureId) ?? fallbackState;
+    const mesh = meshRef.current;
+    const material = materialRef.current;
+    if (!mesh || !material) {
+      return;
+    }
+    mesh.visible = state.dimmer > 0.02;
+    material.color.set(rgbToHex(state.color.r, state.color.g, state.color.b));
+    material.opacity = Math.max(0.03, state.dimmer * (type === "moving-head-beam" ? 0.18 : 0.1));
+  });
 
   return (
-    <mesh geometry={geometry} raycast={() => undefined}>
+    <mesh ref={meshRef} geometry={geometry} raycast={() => undefined} visible={fallbackState.dimmer > 0.02}>
       <meshBasicMaterial
-        color={color}
+        ref={materialRef}
+        color={rgbToHex(fallbackState.color.r, fallbackState.color.g, fallbackState.color.b)}
         transparent
-        opacity={opacity}
+        opacity={Math.max(0.03, fallbackState.dimmer * (type === "moving-head-beam" ? 0.18 : 0.1))}
         depthWrite={false}
         blending={THREE.AdditiveBlending}
         side={THREE.DoubleSide}

@@ -1,9 +1,12 @@
+import type { AudioAnalysis, AudioAsset } from "@/audio/types";
 import type { Vec3 } from "@/core/math";
+import type { GeneratedLightingShow } from "@/lighting/show/types";
 import type { Fixture, FixtureGroup, FixtureProfile } from "@/lighting/types";
 import type { Stage } from "@/stage/types";
 
-export const PROJECT_SCHEMA_VERSION = 1;
+export const PROJECT_SCHEMA_VERSION = 2;
 export const PROJECT_FORMAT = "fls-project";
+export const LEGACY_PROJECT_SCHEMA_VERSION = 1;
 
 export interface LightingCue {
   id: string;
@@ -15,6 +18,7 @@ export interface LightingShow {
   id: string;
   name: string;
   cues: LightingCue[];
+  generated: GeneratedLightingShow | null;
 }
 
 export interface LightingProject {
@@ -28,6 +32,8 @@ export interface LightingProject {
   groups: FixtureGroup[];
   profiles: FixtureProfile[];
   show: LightingShow;
+  audio: AudioAsset | null;
+  analysis: AudioAnalysis | null;
 }
 
 export interface SerializedProject {

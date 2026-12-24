@@ -38,6 +38,17 @@ export function clamp01(value: number): number {
   return clamp(value, 0, 1);
 }
 
+export function maxValue(values: ArrayLike<number>, fallback = 0): number {
+  let peak = fallback;
+  for (let index = 0; index < values.length; index += 1) {
+    const value = values[index] ?? fallback;
+    if (value > peak) {
+      peak = value;
+    }
+  }
+  return peak;
+}
+
 export function degreesToRadians(degrees: number): number {
   return (degrees * Math.PI) / 180;
 }

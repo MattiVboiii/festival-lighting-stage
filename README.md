@@ -1,6 +1,6 @@
 # Festival Lighting Studio
 
-Local-first 3D festival lighting editor. Phase 1 covers project management, the EDM mainstage viewport, fixture placement, selection, groups, and IndexedDB persistence.
+Local-first 3D festival lighting editor with music analysis and automatic show generation.
 
 ## Requirements
 
@@ -15,6 +15,8 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+`npm install` copies the local Essentia.js and ONNX Runtime WASM files into `public/`.
 
 ## Scripts
 
@@ -31,8 +33,18 @@ npm test           # Vitest
 
 1. Create a project from the dashboard.
 2. Inspect the EDM stage in the viewport.
-3. Select fixtures in the viewport or hierarchy.
-4. Edit transforms, pan/tilt, color, and group assignment in the inspector.
-5. Reload the editor to restore the saved project from local storage.
+3. Upload an MP3, WAV, or FLAC file in the music panel. Audio stays on this device.
+4. Analyze the song locally.
+5. Review beats, energy, kicks, vocals, and song sections. Drag section edges to correct boundaries.
+6. Generate a lighting show and preview it in the 3D viewport.
+7. Pause, seek, regenerate with a new seed, and adjust intensity.
+8. Save or reload the project. The song, analysis, and generated show restore from IndexedDB.
+
+## Analysis notes
+
+- BPM and beats use Essentia.js when the worker loads.
+- Energy, transients, and most sound labels use local DSP.
+- Vocal regions use the bundled Silero VAD ONNX model when available.
+- Essentia.js is AGPL-3.0. Review licensing before commercial distribution.
 
 See `PROJECT_SPEC.md` for the product specification and `ARCHITECTURE.md` for the implemented structure.

@@ -3,7 +3,7 @@
 ## Technical Project Specification
 
 **Project type:** Local-first 3D festival lighting studio  
-**Status:** Phase 1 — Foundation implemented  
+**Status:** Music-to-lightshow workflow implemented  
 **Working name:** Festival Lighting Studio  
 **Platform:** Web application  
 **Primary target:** Desktop browsers  

@@ -1,31 +1,32 @@
 # Festival Lighting Studio — Architecture
 
-Phase 1 implements a local-first editor foundation. Domain data is the source of truth. Three.js objects are runtime views of that data and are never serialized.
+The application is a local-first editor. Domain data is the source of truth. Three.js objects are runtime views of that data and are never serialized.
 
 ## Runtime stack
 
 - Next.js App Router, React, TypeScript strict mode
 - Tailwind CSS for the editor chrome
-- Zustand for project, selection, editor UI, and viewport state
+- Zustand for project, selection, editor UI, viewport, analysis, and playback state
 - React Three Fiber, Three.js, and Drei for the viewport
-- Dexie / IndexedDB for project persistence
-- Vitest for domain and storage tests
+- Dexie / IndexedDB for project and audio persistence
+- Essentia.js for local BPM, beat, and onset analysis
+- ONNX Runtime Web with a locally bundled Silero VAD model for voice activity
+- Vitest for domain, analysis, show, and storage tests
 
 ## Source layout
 
 ```
 src/
   app/                 Next.js routes
+  audio/               Decode, analysis, playback clock, session workflow
   core/                IDs, math, project model, serialization, mutations
   stage/               Stage domain types and EDM mainstage template
-  lighting/            Fixture profiles, inventory, groups
-  storage/             Dexie database and project repository
+  lighting/            Fixture profiles, inventory, groups, show generation
+  storage/             Dexie database, project repository, audio assets
   state/               Zustand stores and autosave
   renderer/            Three.js scene, stage, fixtures, camera, gizmos
   ui/                  Dashboard and editor chrome
 ```
-
-Audio, timeline editing, DMX, and export modules are intentionally absent. `LightingShow` exists as an empty extension point.
 
 ## Data ownership
 
@@ -34,34 +35,35 @@ Audio, timeline editing, DMX, and export modules are intentionally absent. `Ligh
 - metadata and `schemaVersion`
 - `Stage` and `StageObject[]`
 - `Fixture[]`, `FixtureGroup[]`, `FixtureProfile[]`
-- `LightingShow`
+- `AudioAsset` metadata and `AudioAnalysis`
+- `LightingShow` with optional `GeneratedLightingShow`
 
 Transforms are stored in meters and degrees. The renderer converts degrees to radians at the scene boundary.
 
-Fixture group membership lives on `Fixture.groupId`. Group records store name, color, and visibility. Membership is derived, so later group effects can address fixtures without changing the model.
+Fixture group membership lives on `Fixture.groupId`. The show generator maps those groups onto roles such as rear beams, washes, blinders, and strobes.
 
-## State
+Audio blobs are stored in IndexedDB. Projects keep metadata, analysis, and generated shows only. Temporary object URLs are created for playback and revoked on dispose.
 
-| Store            | Responsibility                              |
-| ---------------- | ------------------------------------------- |
-| `projectStore`   | Loaded project, undo/redo history           |
-| `selectionStore` | Selected fixtures, groups, or stage objects |
-| `editorStore`    | Panels, transform mode, snap, save status   |
-| `viewportStore`  | Grid, beams, axes, camera presets           |
+## Audio analysis
 
-The 3D scene reads domain state. Inspector edits and transform-gizmo changes write back through project mutations. There is no second fixture state inside Three.js.
+Decoding uses the browser Web Audio API. Heavy analysis runs in workers:
 
-## Rendering
+- Essentia.js worker: BPM, beat timestamps, onsets
+- Analysis worker: spectral features, transients, heuristic sound events, section detection, optional Silero VAD
 
-The EDM stage is procedural: deck, LED walls, DJ platform, towers, lattice truss, PA wings, stairs, and barrier. Fixtures are reusable components driven by profiles. Moving heads have base, yoke, and head; pan and tilt rotate those groups. Beams are additive cone meshes. Phase 1 does not create a realtime spotlight per fixture.
+Kick, snare, hi-hat, bass, synth, riser, and impact labels are heuristic DSP detections. Vocal regions use Silero VAD when the local ONNX model loads. The UI distinguishes these sources.
 
-Repeated truss braces use instancing. Shared geometries and materials are reused. Beam geometry is disposed when its parameters change.
+## Show generation and playback
+
+The generator converts analysis, sections, and fixture groups into time-evaluable lighting effects. The same analysis and seed produce the same show.
+
+Playback uses the HTML audio element as the authoritative clock. `requestAnimationFrame` reads `audio.currentTime` and evaluates fixture states from the show timeline, so pause, resume, and seeking stay aligned.
+
+When a generated show is previewed, fixture pan, tilt, dimmer, color, wash, blinder, and strobe values come from that evaluation rather than from sequential event playback.
 
 ## Persistence
 
-Projects are stored in IndexedDB as a versioned `fls-project` payload. The repository supports create, list, load, save, rename, and delete. Invalid or unsupported payloads fail with an explicit error instead of loading partial data.
-
-Autosave writes the current project after edits. Reloading the editor restores the last saved project from IndexedDB.
+Projects are stored as a versioned `fls-project` payload. Schema version 1 projects migrate to version 2 on load. Audio assets live in a separate IndexedDB table keyed by project.
 
 ## Coordinate system
 
