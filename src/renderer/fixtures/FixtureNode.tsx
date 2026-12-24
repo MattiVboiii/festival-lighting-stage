@@ -3,6 +3,7 @@
 import { getProfileById } from "@/lighting/profiles";
 import type { FixtureProfile, FixtureType } from "@/lighting/types";
 import { toEulerRadians, toTuple } from "@/renderer/coords";
+import { LaserFixture } from "@/renderer/fixtures/LaserFixture";
 import { MovingHeadFixture } from "@/renderer/fixtures/MovingHeadFixture";
 import { StaticFixture } from "@/renderer/fixtures/StaticFixture";
 import { registerSceneObject } from "@/renderer/objectRegistry";
@@ -86,6 +87,8 @@ function FixtureNodeComponent({ fixtureId }: FixtureNodeProps) {
           profile={profile}
           showBeam={showBeams}
         />
+      ) : fixture.type === "laser" ? (
+        <LaserFixture fixture={fixture} />
       ) : (
         <StaticFixture
           fixture={fixture}
@@ -94,12 +97,20 @@ function FixtureNodeComponent({ fixtureId }: FixtureNodeProps) {
         />
       )}
       <mesh>
-        <boxGeometry args={[0.85, 0.85, 0.85]} />
+        <boxGeometry
+          args={
+            fixture.type === "led-strip" ? [5.3, 0.4, 0.4] : [0.85, 0.85, 0.85]
+          }
+        />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       {selected ? (
         <mesh>
-          <boxGeometry args={[0.7, 0.7, 0.7]} />
+          <boxGeometry
+            args={
+              fixture.type === "led-strip" ? [5.3, 0.35, 0.35] : [0.7, 0.7, 0.7]
+            }
+          />
           <meshBasicMaterial color="#f0c36a" wireframe />
         </mesh>
       ) : null}

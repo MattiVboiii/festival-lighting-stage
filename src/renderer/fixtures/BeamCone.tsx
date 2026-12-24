@@ -1,9 +1,22 @@
 "use client";
 
 import type { FixtureState, FixtureType } from "@/lighting/types";
+import {
+  BeamSurfacePool,
+  placeBeamSurfacePool,
+  updateBeamSurfacePool,
+} from "@/renderer/fixtures/BeamSurfacePool";
+import { findBeamHit, type BeamHit } from "@/renderer/fixtures/beamHit";
+import {
+  SCENE_DEPTH_GLSL,
+  SKIP_SCENE_DEPTH,
+  sceneDepthUniforms,
+} from "@/renderer/scene/sceneDepth";
+import { getStageTemplate } from "@/stage/templates";
 import { getLiveFixtureState } from "@/state/playbackStore";
+import { useProjectStore } from "@/state/projectStore";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
 interface BeamConeProps {
@@ -13,87 +26,321 @@ interface BeamConeProps {
   beamAngle: number;
 }
 
+const PROXY_OVERSIZE = 1.28;
+
 const BEAM_VERTEX = `
 varying vec3 vLocalPosition;
-varying vec3 vWorldNormal;
-varying vec3 vViewDir;
 
 void main() {
   vLocalPosition = position;
-  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-  vWorldNormal = normalize(mat3(modelMatrix) * normal);
-  vViewDir = cameraPosition - worldPosition.xyz;
-  gl_Position = projectionMatrix * viewMatrix * worldPosition;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
 
 const BEAM_FRAGMENT = `
+${SCENE_DEPTH_GLSL}
 uniform vec3 uColor;
 uniform float uIntensity;
+uniform float uTightness;
+uniform float uTime;
 uniform float uLength;
-uniform float uSoftness;
-uniform float uCore;
+uniform float uClipToHit;
+uniform vec3 uCameraLocal;
+uniform vec3 uHitPoint;
+uniform vec3 uHitNormal;
+uniform mat4 uModelMatrix;
 
 varying vec3 vLocalPosition;
-varying vec3 vWorldNormal;
-varying vec3 vViewDir;
+
+float hash(vec3 p) {
+  return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+
+float noise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float n000 = hash(i);
+  float n100 = hash(i + vec3(1.0, 0.0, 0.0));
+  float n010 = hash(i + vec3(0.0, 1.0, 0.0));
+  float n110 = hash(i + vec3(1.0, 1.0, 0.0));
+  float n001 = hash(i + vec3(0.0, 0.0, 1.0));
+  float n101 = hash(i + vec3(1.0, 0.0, 1.0));
+  float n011 = hash(i + vec3(0.0, 1.0, 1.0));
+  float n111 = hash(i + vec3(1.0, 1.0, 1.0));
+  return mix(
+    mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+    mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
+    f.z
+  );
+}
+
+bool insideFiniteCone(vec3 p) {
+  return p.y >= 0.0 && p.y <= 1.0 && dot(p.xz, p.xz) <= p.y * p.y;
+}
+
+vec2 intersectFiniteCone(vec3 ro, vec3 rd) {
+  float tEnter = 0.0;
+  float tExit = 1e4;
+
+  if (abs(rd.y) < 1e-5) {
+    if (ro.y < 0.0 || ro.y > 1.0) {
+      return vec2(1.0, 0.0);
+    }
+  } else {
+    float ty0 = (0.0 - ro.y) / rd.y;
+    float ty1 = (1.0 - ro.y) / rd.y;
+    tEnter = max(tEnter, min(ty0, ty1));
+    tExit = min(tExit, max(ty0, ty1));
+  }
+
+  if (tEnter >= tExit) {
+    return vec2(1.0, 0.0);
+  }
+
+  float a = dot(rd.xz, rd.xz) - rd.y * rd.y;
+  float b = 2.0 * (dot(ro.xz, rd.xz) - ro.y * rd.y);
+  float c = dot(ro.xz, ro.xz) - ro.y * ro.y;
+
+  if (abs(a) < 1e-6) {
+    if (abs(b) < 1e-6) {
+      if (c > 0.0) {
+        return vec2(1.0, 0.0);
+      }
+    } else {
+      float tLinear = -c / b;
+      if (b > 0.0) {
+        tExit = min(tExit, tLinear);
+      } else {
+        tEnter = max(tEnter, tLinear);
+      }
+    }
+  } else {
+    float disc = b * b - 4.0 * a * c;
+    if (disc < 0.0) {
+      float mid = 0.5 * (tEnter + tExit);
+      if (!insideFiniteCone(ro + rd * mid)) {
+        return vec2(1.0, 0.0);
+      }
+    } else {
+      float root = sqrt(disc);
+      float t0 = (-b - root) / (2.0 * a);
+      float t1 = (-b + root) / (2.0 * a);
+      if (t0 > t1) {
+        float swap = t0;
+        t0 = t1;
+        t1 = swap;
+      }
+
+      if (a > 0.0) {
+        tEnter = max(tEnter, t0);
+        tExit = min(tExit, t1);
+      } else {
+        float leftExit = min(tExit, t0);
+        float rightEnter = max(tEnter, t1);
+        bool leftHit = tEnter < leftExit;
+        bool rightHit = rightEnter < tExit;
+        if (leftHit) {
+          tExit = leftExit;
+        } else if (rightHit) {
+          tEnter = rightEnter;
+        } else {
+          return vec2(1.0, 0.0);
+        }
+      }
+    }
+  }
+
+  if (tEnter >= tExit) {
+    return vec2(1.0, 0.0);
+  }
+  return vec2(tEnter, tExit);
+}
 
 void main() {
-  float along = clamp(vLocalPosition.y / max(uLength, 0.001), 0.0, 1.0);
-  float facing = abs(dot(normalize(vWorldNormal), normalize(vViewDir)));
-  float body = pow(facing, mix(0.35, 0.85, uSoftness));
-  float core = pow(facing, uCore);
-  float rim = pow(1.0 - facing, 1.8);
-  float fade = pow(1.0 - along, mix(0.45, 1.05, uSoftness));
-  float alpha = (body * 0.38 + core * 0.48 + rim * 0.28) * fade * uIntensity;
+  vec3 rayOrigin = uCameraLocal;
+  vec3 rayDir = normalize(vLocalPosition - uCameraLocal);
+  vec2 span = intersectFiniteCone(rayOrigin, rayDir);
+  if (span.y <= span.x) {
+    discard;
+  }
+
+  float stepSize = (span.y - span.x) / 12.0;
+  float transmittance = 1.0;
+  vec3 scattered = vec3(0.0);
+  vec3 lightAxis = vec3(0.0, 1.0, 0.0);
+  float cosTheta = dot(-rayDir, lightAxis);
+  float g = 0.38;
+  float phase = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * cosTheta, 1e-3), 1.5);
+  float sceneDist = sceneHitDistance();
+
+  for (int i = 0; i < 12; i++) {
+    float t = span.x + (float(i) + 0.5) * stepSize;
+    vec3 samplePos = rayOrigin + rayDir * t;
+    if (!insideFiniteCone(samplePos)) {
+      continue;
+    }
+
+    vec3 worldPos = (uModelMatrix * vec4(samplePos, 1.0)).xyz;
+    if (uClipToHit > 0.5 && dot(worldPos - uHitPoint, uHitNormal) < -0.01) {
+      continue;
+    }
+
+    float sampleDist = length(worldPos - cameraPosition);
+    float depthFade = 1.0;
+    float landing = 0.0;
+    if (uHasDepth > 0.5 && sceneDist < 1e4) {
+      if (sampleDist > sceneDist + 0.03) {
+        continue;
+      }
+      depthFade = 1.0 - smoothstep(sceneDist - 0.28, sceneDist + 0.02, sampleDist);
+      landing = 1.0 - smoothstep(0.0, 0.85, max(sceneDist - sampleDist, 0.0));
+    }
+
+    float coneRadius = max(samplePos.y, 0.012);
+    float radial = length(samplePos.xz) / coneRadius;
+    float gaussian = exp(-radial * radial * uTightness);
+    float edgeFade = 1.0 - smoothstep(0.62, 0.98, radial);
+    float axial = 1.0 / (1.0 + samplePos.y * 0.55);
+    float sourceFade = smoothstep(0.0, 0.06, samplePos.y);
+    float contact = 1.0;
+    if (uClipToHit > 0.5) {
+      float planeDistance = dot(worldPos - uHitPoint, uHitNormal);
+      contact = smoothstep(0.0, 0.22, planeDistance);
+      contact = mix(0.55, 1.0, contact);
+    } else {
+      contact = 1.0 - smoothstep(0.82, 1.0, samplePos.y);
+    }
+    contact *= depthFade;
+    contact *= 1.0 + landing * 1.85;
+
+    float dust = 0.86 + 0.14 * noise(samplePos * vec3(5.0, 3.0, 5.0) * uLength * 0.08 + vec3(0.0, uTime * 0.08, 0.0));
+    float density = gaussian * edgeFade * axial * sourceFade * contact * dust;
+    float stepWorld = stepSize * uLength;
+    float extinction = density * stepWorld * 0.92 * uIntensity;
+    float absorbed = 1.0 - exp(-extinction);
+    scattered += absorbed * transmittance * uColor * (0.72 + phase * 0.55);
+    transmittance *= exp(-extinction);
+    if (transmittance < 0.02) {
+      break;
+    }
+  }
+
+  float alpha = 1.0 - transmittance;
   if (alpha < 0.008) {
     discard;
   }
-  vec3 color = uColor * (0.82 + core * 0.95 + body * 0.3);
-  gl_FragColor = vec4(color, clamp(alpha, 0.0, 0.92));
+
+  gl_FragColor = vec4(scattered, clamp(alpha, 0.0, 0.42));
 }
 `;
 
-function beamLength(type: FixtureType): number {
+const scratchOrigin = new THREE.Vector3();
+const scratchAxis = new THREE.Vector3();
+const scratchDirection = new THREE.Vector3();
+const scratchCamera = new THREE.Vector3();
+const scratchHit: BeamHit = {
+  point: new THREE.Vector3(),
+  normal: new THREE.Vector3(),
+  distance: 0,
+};
+const scratchColor = new THREE.Color();
+
+export function beamHalfAngle(beamAngle: number): number {
+  return (beamAngle * Math.PI) / 360;
+}
+
+export function beamRange(type: FixtureType): number {
   switch (type) {
     case "moving-head-beam":
-      return 13;
     case "moving-head-spot":
-      return 9.2;
     case "moving-head-wash":
-      return 7.4;
+    case "laser":
+      return 48;
     case "led-bar":
+    case "led-strip":
+      return 22;
+    case "blinder":
+    case "strobe":
+      return 16;
+  }
+}
+
+function beamTightness(type: FixtureType): number {
+  switch (type) {
+    case "moving-head-beam":
+      return 7.2;
+    case "moving-head-spot":
+      return 6.2;
+    case "moving-head-wash":
+      return 6.8;
+    case "led-bar":
+    case "led-strip":
+      return 5.6;
+    case "laser":
+      return 8;
+    case "blinder":
       return 3.6;
-    case "blinder":
-      return 2.8;
     case "strobe":
-      return 3.1;
+      return 3.8;
   }
 }
 
-function beamSoftness(type: FixtureType): number {
+function beamScatter(type: FixtureType): number {
   switch (type) {
     case "moving-head-beam":
-      return 0.12;
+      return 1.25;
     case "moving-head-spot":
-      return 0.52;
+      return 1.05;
     case "moving-head-wash":
-      return 0.88;
-    case "led-bar":
-      return 0.7;
-    case "blinder":
-      return 0.88;
-    case "strobe":
       return 0.55;
+    case "led-bar":
+    case "led-strip":
+      return 0.28;
+    case "laser":
+      return 1.2;
+    case "blinder":
+      return 0.42;
+    case "strobe":
+      return 0.5;
   }
 }
 
-function beamCore(type: FixtureType): number {
-  return type === "moving-head-beam"
-    ? 2.4
-    : type === "moving-head-spot"
-      ? 1.7
-      : 1.15;
+function beamPoolRadius(
+  type: FixtureType,
+  throwDistance: number,
+  halfAngle: number,
+): number {
+  const footprint = Math.max(throwDistance * Math.tan(halfAngle), 0.12);
+  const halo = footprint * 1.7;
+  switch (type) {
+    case "moving-head-beam":
+      return Math.min(2.1, Math.max(0.38, halo));
+    case "moving-head-spot":
+      return Math.min(3.6, Math.max(0.55, halo));
+    case "moving-head-wash":
+      return Math.min(6.8, Math.max(1.05, halo));
+    default:
+      return Math.min(2.4, Math.max(0.3, halo));
+  }
+}
+
+function beamPoolIntensity(
+  type: FixtureType,
+  dimmer: number,
+  ground: boolean,
+): number {
+  const surface = ground ? 1 : 0.34;
+  switch (type) {
+    case "moving-head-beam":
+      return dimmer * surface * 1.18;
+    case "moving-head-spot":
+      return dimmer * surface * 1.12;
+    case "moving-head-wash":
+      return dimmer * surface * 0.78;
+    default:
+      return dimmer * surface * 0.5;
+  }
 }
 
 export function BeamCone({
@@ -102,26 +349,17 @@ export function BeamCone({
   fallbackState,
   beamAngle,
 }: BeamConeProps) {
-  const length = beamLength(type);
+  const range = beamRange(type);
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.ShaderMaterial>(null);
-  const radius =
-    Math.tan((beamAngle * Math.PI) / 360) *
-    length *
-    (0.85 + fallbackState.zoom);
+  const poolRef = useRef<THREE.Mesh>(null);
 
   const geometry = useMemo(() => {
-    const cone = new THREE.ConeGeometry(
-      radius,
-      length,
-      type === "moving-head-beam" ? 20 : 24,
-      6,
-      true,
-    );
-    cone.translate(0, -length / 2, 0);
+    const cone = new THREE.ConeGeometry(1, 1, 32, 1, false);
+    cone.translate(0, -0.5, 0);
     cone.rotateX(Math.PI);
     return cone;
-  }, [length, radius, type]);
+  }, []);
 
   const uniforms = useMemo(
     () => ({
@@ -133,16 +371,26 @@ export function BeamCone({
         ),
       },
       uIntensity: { value: Math.max(0.08, fallbackState.dimmer) },
-      uLength: { value: length },
-      uSoftness: { value: beamSoftness(type) },
-      uCore: { value: beamCore(type) },
+      uTightness: { value: beamTightness(type) },
+      uTime: { value: 0 },
+      uLength: { value: range },
+      uClipToHit: { value: 0 },
+      uCameraLocal: { value: new THREE.Vector3() },
+      uHitPoint: { value: new THREE.Vector3() },
+      uHitNormal: { value: new THREE.Vector3(0, 1, 0) },
+      uModelMatrix: { value: new THREE.Matrix4() },
+      uDepthTexture: sceneDepthUniforms.uDepthTexture,
+      uResolution: sceneDepthUniforms.uResolution,
+      uInverseProjection: sceneDepthUniforms.uInverseProjection,
+      uInverseView: sceneDepthUniforms.uInverseView,
+      uHasDepth: sceneDepthUniforms.uHasDepth,
     }),
     [
       fallbackState.color.b,
       fallbackState.color.g,
       fallbackState.color.r,
       fallbackState.dimmer,
-      length,
+      range,
       type,
     ],
   );
@@ -153,50 +401,143 @@ export function BeamCone({
     };
   }, [geometry]);
 
-  useFrame(() => {
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    const material = materialRef.current;
+    if (!mesh) {
+      return;
+    }
+    const halfAngle = beamHalfAngle(beamAngle);
+    const proxyRadius = Math.tan(halfAngle) * range * PROXY_OVERSIZE;
+    mesh.scale.set(proxyRadius, range, proxyRadius);
+    if (material) {
+      material.uniforms.uDepthTexture = sceneDepthUniforms.uDepthTexture;
+      material.uniforms.uResolution = sceneDepthUniforms.uResolution;
+      material.uniforms.uInverseProjection =
+        sceneDepthUniforms.uInverseProjection;
+      material.uniforms.uInverseView = sceneDepthUniforms.uInverseView;
+      material.uniforms.uHasDepth = sceneDepthUniforms.uHasDepth;
+    }
+  }, [beamAngle, range]);
+
+  useFrame(({ camera, clock }) => {
     const state = getLiveFixtureState(fixtureId) ?? fallbackState;
     const mesh = meshRef.current;
     const material = materialRef.current;
     if (!mesh || !material) {
       return;
     }
-    mesh.visible = state.dimmer > 0.02;
-    const zoomScale = 0.62 + state.zoom * 0.95;
-    mesh.scale.set(zoomScale, 1, zoomScale);
-    material.uniforms.uColor.value.setRGB(
-      state.color.r,
-      state.color.g,
-      state.color.b,
-    );
+
+    const visible = state.dimmer > 0.02;
+    mesh.visible = visible;
+    const pool = poolRef.current;
+    if (!visible) {
+      if (pool) {
+        pool.visible = false;
+      }
+      return;
+    }
+
+    const zoomScale = 0.78 + state.zoom * 0.42;
+    const halfAngle = beamHalfAngle(beamAngle) * zoomScale;
+
+    scratchColor.setRGB(state.color.r, state.color.g, state.color.b);
+    material.uniforms.uColor.value.copy(scratchColor);
     material.uniforms.uIntensity.value = Math.max(
-      0.08,
-      state.dimmer *
-        (type === "moving-head-beam"
-          ? 1.05
-          : type === "moving-head-wash"
-            ? 0.62
-            : 0.82),
+      0.1,
+      state.dimmer * beamScatter(type),
     );
+    material.uniforms.uTime.value = clock.elapsedTime;
+
+    mesh.updateWorldMatrix(true, false);
+    scratchOrigin.set(0, 0, 0);
+    scratchAxis.set(0, 1, 0);
+    mesh.localToWorld(scratchOrigin);
+    mesh.localToWorld(scratchAxis);
+    scratchDirection.copy(scratchAxis).sub(scratchOrigin);
+    const axisLength = Math.max(scratchDirection.length(), 0.001);
+    scratchDirection.multiplyScalar(1 / axisLength);
+
+    const project = useProjectStore.getState().project;
+    const indoor = project
+      ? getStageTemplate(project.stage.templateId).environment.indoor
+      : true;
+    const hit = findBeamHit(
+      scratchOrigin,
+      scratchDirection,
+      range,
+      project?.stage.objects ?? [],
+      indoor ? 0.08 : 0,
+      scratchHit,
+    );
+
+    const throwDistance = hit ? hit.distance : range;
+    const proxyLength = throwDistance;
+    const proxyRadius = Math.tan(halfAngle) * proxyLength * PROXY_OVERSIZE;
+    mesh.scale.set(
+      Math.max(proxyRadius, 0.02),
+      Math.max(proxyLength, 0.2),
+      Math.max(proxyRadius, 0.02),
+    );
+    mesh.updateWorldMatrix(true, false);
+
+    scratchCamera.copy(camera.position);
+    mesh.worldToLocal(scratchCamera);
+    material.uniforms.uCameraLocal.value.copy(scratchCamera);
+    material.uniforms.uLength.value = proxyLength;
+    material.uniforms.uModelMatrix.value.copy(mesh.matrixWorld);
+
+    if (hit) {
+      material.uniforms.uClipToHit.value = 1;
+      material.uniforms.uHitPoint.value.copy(hit.point);
+      material.uniforms.uHitNormal.value.copy(hit.normal);
+      if (pool) {
+        placeBeamSurfacePool(
+          pool,
+          hit.point,
+          hit.normal,
+          scratchDirection,
+          beamPoolRadius(type, throwDistance, halfAngle),
+        );
+        updateBeamSurfacePool(
+          pool,
+          scratchColor,
+          beamPoolIntensity(type, state.dimmer, hit.normal.y > 0.45),
+          1,
+        );
+      }
+    } else {
+      material.uniforms.uClipToHit.value = 0;
+      if (pool) {
+        pool.visible = false;
+      }
+    }
   });
 
   return (
-    <mesh
-      ref={meshRef}
-      geometry={geometry}
-      raycast={() => undefined}
-      visible={fallbackState.dimmer > 0.02}
-    >
-      <shaderMaterial
-        ref={materialRef}
-        uniforms={uniforms}
-        vertexShader={BEAM_VERTEX}
-        fragmentShader={BEAM_FRAGMENT}
-        transparent
-        depthWrite={false}
-        blending={THREE.AdditiveBlending}
-        side={THREE.DoubleSide}
-        toneMapped={false}
-      />
-    </mesh>
+    <>
+      <mesh
+        ref={meshRef}
+        geometry={geometry}
+        raycast={() => undefined}
+        visible={fallbackState.dimmer > 0.02}
+        frustumCulled={false}
+        userData={{ [SKIP_SCENE_DEPTH]: true }}
+      >
+        <shaderMaterial
+          ref={materialRef}
+          uniforms={uniforms}
+          vertexShader={BEAM_VERTEX}
+          fragmentShader={BEAM_FRAGMENT}
+          transparent
+          depthWrite={false}
+          depthTest={false}
+          blending={THREE.AdditiveBlending}
+          side={THREE.BackSide}
+          toneMapped={false}
+        />
+      </mesh>
+      <BeamSurfacePool poolRef={poolRef} />
+    </>
   );
 }

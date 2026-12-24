@@ -269,25 +269,25 @@ function addBoothAndSound(objects: StageBlueprint[]): void {
     blueprint(
       "Left Speaker Stack",
       "pa-wing",
-      vec3(-8.6, 4.15, 20.4),
+      vec3(-8.6, 4.23, 20.4),
       vec3(2.3, 8.3, 2.6),
     ),
     blueprint(
       "Right Speaker Stack",
       "pa-wing",
-      vec3(8.6, 4.15, 20.4),
+      vec3(8.6, 4.23, 20.4),
       vec3(2.3, 8.3, 2.6),
     ),
     blueprint(
       "Left Sub Stack",
       "pa-wing",
-      vec3(-11.4, 1.35, 19.6),
+      vec3(-11.4, 1.43, 19.6),
       vec3(2.6, 2.7, 2.2),
     ),
     blueprint(
       "Right Sub Stack",
       "pa-wing",
-      vec3(11.4, 1.35, 19.6),
+      vec3(11.4, 1.43, 19.6),
       vec3(2.6, 2.7, 2.2),
     ),
     blueprint(
@@ -305,13 +305,13 @@ function addBoothAndSound(objects: StageBlueprint[]): void {
     blueprint(
       "Left Delay Stack",
       "pa-wing",
-      vec3(-12.6, 3.4, -8.5),
+      vec3(-12.6, 3.48, -8.5),
       vec3(1.8, 6.8, 1.8),
     ),
     blueprint(
       "Right Delay Stack",
       "pa-wing",
-      vec3(12.6, 3.4, -8.5),
+      vec3(12.6, 3.48, -8.5),
       vec3(1.8, 6.8, 1.8),
     ),
     blueprint(
@@ -362,19 +362,19 @@ function addIndustrialDressing(objects: StageBlueprint[]): void {
       vec3(0.22, 0.22, 64),
     ),
     blueprint(
-      "Right Mezzanine",
+      "VIP Mezzanine",
       "prop",
       vec3(23.15, 5.15, -1.5),
       vec3(6.4, 0.28, 28),
     ),
     blueprint(
-      "Mezzanine Rail",
+      "VIP Rail",
       "prop",
       vec3(19.85, 5.85, -1.5),
       vec3(0.08, 1.15, 28),
     ),
     blueprint(
-      "Mezzanine Stair",
+      "VIP Stair",
       "ground-element",
       vec3(22.4, 2.55, -16.8),
       vec3(2.2, 5.1, 3.4),
@@ -384,18 +384,6 @@ function addIndustrialDressing(objects: StageBlueprint[]): void {
       "prop",
       vec3(-23.6, 0.62, -28.4),
       vec3(6.2, 1.24, 8.4),
-    ),
-    blueprint(
-      "Disco Ball",
-      "prop",
-      vec3(0, 11.85, 2.2),
-      vec3(0.72, 0.72, 0.72),
-    ),
-    blueprint(
-      "Disco Ball Motor",
-      "prop",
-      vec3(0, 13.55, 2.2),
-      vec3(0.08, 2.7, 0.08),
     ),
     blueprint(
       "Front Crowd Barrier",

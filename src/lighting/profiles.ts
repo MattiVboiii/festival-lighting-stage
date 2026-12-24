@@ -47,6 +47,28 @@ export const FIXTURE_PROFILES: readonly FixtureProfile[] = [
     defaultColor: rgb(0.2, 0.85, 1),
   },
   {
+    id: "profile_led_strip",
+    type: "led-strip",
+    name: "FLS Roof Strip 48",
+    manufacturer: "FLS",
+    hasPanTilt: false,
+    panRange: 0,
+    tiltRange: 0,
+    beamAngle: 110,
+    defaultColor: rgb(0.35, 0.75, 1),
+  },
+  {
+    id: "profile_laser",
+    type: "laser",
+    name: "FLS Laser Array",
+    manufacturer: "FLS",
+    hasPanTilt: true,
+    panRange: 360,
+    tiltRange: 180,
+    beamAngle: 2,
+    defaultColor: rgb(0.2, 1, 0.45),
+  },
+  {
     id: "profile_blinder",
     type: "blinder",
     name: "FLS Blinder 4 Lite",
@@ -87,14 +109,20 @@ export function getProfileById(
 
 export function createDefaultFixtureState(type: FixtureType): FixtureState {
   const profile = getProfileByType(type);
-  const tilt = profile.hasPanTilt ? (type === "moving-head-wash" ? 42 : 28) : 0;
+  const tilt = profile.hasPanTilt
+    ? type === "moving-head-wash"
+      ? 42
+      : type === "laser"
+        ? 18
+        : 28
+    : 0;
 
   return {
     pan: 0,
     tilt,
-    dimmer: type === "strobe" ? 0.35 : 0.62,
+    dimmer: type === "strobe" ? 0.35 : type === "laser" ? 0.55 : 0.62,
     color: { ...profile.defaultColor },
-    zoom: type === "moving-head-wash" ? 0.7 : 0.35,
+    zoom: type === "moving-head-wash" || type === "laser" ? 0.7 : 0.35,
     focus: 0.5,
     strobe: 0,
     gobo: 0,
@@ -111,6 +139,10 @@ export function fixtureTypeLabel(type: FixtureType): string {
       return "Moving Head Wash";
     case "led-bar":
       return "LED Bar";
+    case "led-strip":
+      return "LED Strip";
+    case "laser":
+      return "Laser";
     case "blinder":
       return "Blinder";
     case "strobe":

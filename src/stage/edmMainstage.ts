@@ -167,13 +167,13 @@ export const EDM_MAINSTAGE_BLUEPRINT: StageBlueprint[] = [
   {
     name: "Left PA Wing",
     kind: "pa-wing",
-    position: vec3(-16.4, 4.4, -1.2),
+    position: vec3(-16.4, 4.48, -1.2),
     size: vec3(2.4, 8.8, 3.2),
   },
   {
     name: "Right PA Wing",
     kind: "pa-wing",
-    position: vec3(16.4, 4.4, -1.2),
+    position: vec3(16.4, 4.48, -1.2),
     size: vec3(2.4, 8.8, 3.2),
   },
   {

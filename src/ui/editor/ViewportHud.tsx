@@ -16,9 +16,6 @@ export function ViewportHud() {
   );
   const showGrid = useViewportStore((state) => state.showGrid);
   const setShowGrid = useViewportStore((state) => state.setShowGrid);
-  const showHaze = useViewportStore((state) => state.showHaze);
-  const setShowHaze = useViewportStore((state) => state.setShowHaze);
-
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-2">
       <div className="pointer-events-auto flex gap-1 rounded-sm border border-zinc-700/80 bg-[#12151a]/90 p-1">
@@ -34,13 +31,6 @@ export function ViewportHud() {
         ))}
       </div>
       <div className="pointer-events-auto flex gap-1">
-        <button
-          type="button"
-          className="h-7 rounded-sm border border-zinc-700/80 bg-[#12151a]/90 px-2 text-[10px] uppercase tracking-wide text-zinc-300 hover:bg-zinc-800"
-          onClick={() => setShowHaze(!showHaze)}
-        >
-          Haze {showHaze ? "On" : "Off"}
-        </button>
         <button
           type="button"
           className="h-7 rounded-sm border border-zinc-700/80 bg-[#12151a]/90 px-2 text-[10px] uppercase tracking-wide text-zinc-300 hover:bg-zinc-800"

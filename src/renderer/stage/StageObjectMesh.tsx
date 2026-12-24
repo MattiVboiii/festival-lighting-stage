@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import type { Group } from "three";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import type { Group, Material, Mesh } from "three";
 import { registerSceneObject } from "@/renderer/objectRegistry";
 import { LedScreen } from "@/renderer/stage/LedScreen";
+import { SpeakerArray } from "@/renderer/stage/SpeakerArray";
 import { TrussMesh } from "@/renderer/stage/TrussMesh";
 import { WarehouseGeometry } from "@/renderer/stage/WarehouseGeometry";
 import { toEulerRadians, toTuple } from "@/renderer/coords";
@@ -13,12 +14,6 @@ const deckMaterial = {
   color: "#1b1e24",
   metalness: 0.32,
   roughness: 0.58,
-};
-
-const metalDark = {
-  color: "#2a2f36",
-  metalness: 0.7,
-  roughness: 0.38,
 };
 
 interface StageObjectMeshProps {
@@ -40,6 +35,25 @@ export function StageObjectMesh({ object, selected, onSelect }: StageObjectMeshP
     registerSceneObject(object.id, groupRef.current);
     return () => registerSceneObject(object.id, null);
   }, [object.id, object.visible]);
+
+  useLayoutEffect(() => {
+    const group = groupRef.current;
+    if (!group || !object.visible) {
+      return;
+    }
+    group.traverse((node) => {
+      const mesh = node as Mesh;
+      if (!mesh.isMesh) {
+        return;
+      }
+      const materials = (
+        Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      ) as Material[];
+      const transparent = materials.some((material) => material.transparent);
+      mesh.castShadow = !transparent;
+      mesh.receiveShadow = true;
+    });
+  }, [object, selected]);
 
   if (!object.visible) {
     return null;
@@ -160,26 +174,15 @@ function StageGeometry({
         height > width && height > depth ? "y" : depth > width ? "z" : "x";
       return <TrussMesh length={length} axis={axis} />;
     }
-    case "pa-wing": {
-      const cabinetCount = Math.max(2, Math.round(height / 1.35));
-      const cabinetHeight = Math.min(1.15, (height / cabinetCount) * 0.86);
+    case "pa-wing":
       return (
-        <group>
-          {Array.from({ length: cabinetCount }, (_, index) => {
-            const y =
-              -height / 2 +
-              cabinetHeight / 2 +
-              index * ((height - cabinetHeight) / Math.max(1, cabinetCount - 1));
-            return (
-              <mesh key={index} position={[0, y, 0]}>
-                <boxGeometry args={[width, cabinetHeight, depth]} />
-                <meshStandardMaterial {...metalDark} />
-              </mesh>
-            );
-          })}
-        </group>
+        <SpeakerArray
+          name={object.name}
+          width={width}
+          height={height}
+          depth={depth}
+        />
       );
-    }
     case "ground-element":
       if (object.name.includes("Stair")) {
         const stepCount = Math.max(4, Math.round(height / 0.28));
@@ -193,7 +196,7 @@ function StageGeometry({
                 position={[
                   0,
                   -height / 2 + rise / 2 + step * rise,
-                  depth / 2 - run / 2 - step * run,
+                  -depth / 2 + run / 2 + step * run,
                 ]}
               >
                 <boxGeometry args={[width, rise * 0.82, run * 0.92]} />

@@ -99,7 +99,8 @@ export function applyFollowedAim(
   if (
     fixture.type !== "moving-head-beam" &&
     fixture.type !== "moving-head-spot" &&
-    fixture.type !== "moving-head-wash"
+    fixture.type !== "moving-head-wash" &&
+    fixture.type !== "laser"
   ) {
     return target;
   }

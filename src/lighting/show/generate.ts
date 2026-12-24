@@ -185,9 +185,9 @@ function sectionEffects(
 ): LightingEffect[] {
   const effects: LightingEffect[] = [];
   const duration = Math.max(0.05, section.endSeconds - section.startSeconds);
-  const beams = ids(assignments, ["rear-beams", "front-moving-heads"]);
+  const beams = ids(assignments, ["rear-beams", "front-moving-heads", "lasers"]);
   const washes = ids(assignments, ["wash"]);
-  const bars = ids(assignments, ["led-bars"]);
+  const bars = ids(assignments, ["led-bars", "led-strips"]);
   const blinders = ids(assignments, ["blinders"]);
   const strobes = ids(assignments, ["strobes"]);
   const spots = ids(assignments, ["front-moving-heads"]);
@@ -570,11 +570,11 @@ function eventEffects(
   settings: ShowGenerationSettings,
 ): LightingEffect[] {
   const effects: LightingEffect[] = [];
-  const beams = ids(assignments, ["rear-beams"]);
+  const beams = ids(assignments, ["rear-beams", "lasers"]);
   const spots = ids(assignments, ["front-moving-heads"]);
   const strobes = ids(assignments, ["strobes"]);
   const blinders = ids(assignments, ["blinders"]);
-  const bars = ids(assignments, ["led-bars"]);
+  const bars = ids(assignments, ["led-bars", "led-strips"]);
   const kicks = analysis.soundEvents.filter(
     (event) => event.soundClass === "kick",
   );

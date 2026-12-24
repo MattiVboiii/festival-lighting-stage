@@ -31,6 +31,7 @@ describe("lightshow generation", () => {
     expect(roles).toContain("front-moving-heads");
     expect(roles).toContain("wash");
     expect(roles).toContain("blinders");
+    expect(roles).toContain("lasers");
     expect(
       assignments.reduce((sum, entry) => sum + entry.fixtureIds.length, 0),
     ).toBe(project.fixtures.length);
@@ -230,6 +231,40 @@ describe("lightshow generation", () => {
     expect(atTwo[fixtureId]?.dimmer).toBeGreaterThanOrEqual(0);
   });
 
+  it("keeps fixtures that the show does not drive at their authored state", () => {
+    const project = analyzedProject();
+    const analysis = project.analysis;
+    expect(analysis).not.toBeNull();
+    if (!analysis) {
+      return;
+    }
+
+    const show = generateLightingShow({
+      analysis,
+      fixtures: project.fixtures,
+      groups: project.groups,
+      settings: { ...DEFAULT_SHOW_SETTINGS, seed: 5 },
+    });
+    const laser = project.fixtures.find((fixture) => fixture.type === "laser");
+    expect(laser).toBeDefined();
+    if (!laser) {
+      return;
+    }
+
+    const stripped = {
+      ...show,
+      effects: show.effects
+        .map((effect) => ({
+          ...effect,
+          fixtureIds: effect.fixtureIds.filter((id) => id !== laser.id),
+        }))
+        .filter((effect) => effect.fixtureIds.length > 0),
+    };
+    const evaluated = evaluateShowAtTime(stripped, project.fixtures, 1.5);
+    expect(evaluated[laser.id]?.dimmer).toBe(laser.state.dimmer);
+    expect(evaluated[laser.id]?.color).toEqual(laser.state.color);
+  });
+
   it("serializes and restores analysis and generated show data", () => {
     const project = analyzedProject();
     const withShow = generateProjectShow(project, {
@@ -248,5 +283,62 @@ describe("lightshow generation", () => {
     expect(restored.project.show.generated?.effects.length).toBe(
       withShow.show.generated?.effects.length,
     );
+  });
+
+  it("regenerates a schema 4 show so newly added lasers are driven", () => {
+    const project = analyzedProject();
+    const withShow = generateProjectShow(project, {
+      ...DEFAULT_SHOW_SETTINGS,
+      seed: 19,
+    });
+    const legacyFixtures = withShow.fixtures.filter(
+      (fixture) => fixture.type !== "laser",
+    );
+    const legacyShow = withShow.show.generated;
+    expect(legacyShow).not.toBeNull();
+    if (!legacyShow) {
+      return;
+    }
+
+    const restored = deserializeProject({
+      format: "fls-project",
+      schemaVersion: 4,
+      project: {
+        ...withShow,
+        schemaVersion: 4,
+        fixtures: legacyFixtures,
+        groups: withShow.groups.filter(
+          (group) => group.name !== "Lasers",
+        ),
+        show: {
+          ...withShow.show,
+          generated: {
+            ...legacyShow,
+            effects: legacyShow.effects.map((effect) => ({
+              ...effect,
+              fixtureIds: effect.fixtureIds.filter((id) =>
+                legacyFixtures.some((fixture) => fixture.id === id),
+              ),
+            })),
+          },
+        },
+      },
+    });
+
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) {
+      return;
+    }
+
+    const laserIds = restored.project.fixtures
+      .filter((fixture) => fixture.type === "laser")
+      .map((fixture) => fixture.id);
+    const driven = new Set(
+      restored.project.show.generated?.effects.flatMap(
+        (effect) => effect.fixtureIds,
+      ) ?? [],
+    );
+    expect(laserIds.length).toBeGreaterThan(0);
+    expect(laserIds.every((id) => driven.has(id))).toBe(true);
   });
 });

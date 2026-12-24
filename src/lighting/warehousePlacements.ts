@@ -16,6 +16,7 @@ export const WAREHOUSE_FIXTURE_INVENTORY = [
   { type: "moving-head-spot" as const, quantity: 10 },
   { type: "moving-head-wash" as const, quantity: 10 },
   { type: "led-bar" as const, quantity: 20 },
+  { type: "laser" as const, quantity: 8 },
   { type: "blinder" as const, quantity: 12 },
   { type: "strobe" as const, quantity: 8 },
 ];
@@ -24,6 +25,9 @@ export const WAREHOUSE_FIXTURE_COUNT = WAREHOUSE_FIXTURE_INVENTORY.reduce(
   (sum, entry) => sum + entry.quantity,
   0,
 );
+
+const ISLAND_TOP = 0.56;
+const SPEAKER_FRONT_Z = 19.05;
 
 export function createWarehousePlacements(): TemplatePlacement[] {
   const placements: TemplatePlacement[] = [];
@@ -96,13 +100,13 @@ export function createWarehousePlacements(): TemplatePlacement[] {
     placements.push({
       type: "led-bar",
       name: `Bar Pillar L${index + 1}`,
-      position: vec3(-WAREHOUSE_PILLAR_X + 0.82, 5.4, z),
+      position: vec3(-WAREHOUSE_PILLAR_X + 0.62, 5.4, z),
       rotation: vec3(0, 90, 90),
     });
     placements.push({
       type: "led-bar",
       name: `Bar Pillar R${index + 1}`,
-      position: vec3(WAREHOUSE_PILLAR_X - 0.82, 5.4, z),
+      position: vec3(WAREHOUSE_PILLAR_X - 0.62, 5.4, z),
       rotation: vec3(0, -90, 90),
     });
   });
@@ -122,33 +126,51 @@ export function createWarehousePlacements(): TemplatePlacement[] {
     });
   });
 
-  spreadX(8, 16).forEach((x, index) => {
+  spreadX(4, 10).forEach((x, index) => {
     placements.push({
-      type: "blinder",
-      name: `Blinder Booth ${index + 1}`,
-      position: vec3(x, 1.42, 15.35),
-      rotation: vec3(18, 180, 0),
+      type: "laser",
+      name: `Laser Booth ${index + 1}`,
+      position: vec3(x, boothY, booth.z),
+      rotation: vec3(0, 180, 0),
     });
   });
 
-  [-12.4, -10.6, 10.6, 12.4].forEach((x, index) => {
+  spreadX(4, 16).forEach((x, index) => {
+    placements.push({
+      type: "laser",
+      name: `Laser Mid ${index + 1}`,
+      position: vec3(x, midY, mid.z),
+      rotation: vec3(0, 180, 0),
+    });
+  });
+
+  spreadX(8, 8.6).forEach((x, index) => {
+    placements.push({
+      type: "blinder",
+      name: `Blinder Booth ${index + 1}`,
+      position: vec3(x, ISLAND_TOP + 0.24, 15.22),
+      rotation: vec3(12, 180, 0),
+    });
+  });
+
+  [-8.6, -8.6, 8.6, 8.6].forEach((x, index) => {
     placements.push({
       type: "blinder",
       name: `Blinder Wing ${index + 1}`,
-      position: vec3(x, 3.4, 21.6),
-      rotation: vec3(8, x < 0 ? 150 : 210, 0),
+      position: vec3(x, 2.35 + (index % 2) * 1.15, SPEAKER_FRONT_Z),
+      rotation: vec3(6, 180, 0),
     });
   });
 
   [
-    vec3(-6.8, 12.2, 23.4),
-    vec3(6.8, 12.2, 23.4),
-    vec3(-13.6, 11.6, 1.4),
-    vec3(13.6, 11.6, 1.4),
-    vec3(-13.6, 11.4, -16.2),
-    vec3(13.6, 11.4, -16.2),
-    vec3(-4.2, 1.48, 16.4),
-    vec3(4.2, 1.48, 16.4),
+    vec3(-10.5, rearY, rear.z),
+    vec3(10.5, rearY, rear.z),
+    vec3(-13.2, midY, mid.z),
+    vec3(13.2, midY, mid.z),
+    vec3(-12.4, frontY, front.z),
+    vec3(12.4, frontY, front.z),
+    vec3(-3.4, ISLAND_TOP + 0.16, 16.15),
+    vec3(3.4, ISLAND_TOP + 0.16, 16.15),
   ].forEach((position, index) => {
     placements.push({
       type: "strobe",

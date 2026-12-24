@@ -1,9 +1,10 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
-import { AUDIENCE_CAMERA_POSITION } from "@/state/viewportStore";
-import { useSelectionStore } from "@/state/selectionStore";
 import { EditorScene } from "@/renderer/scene/EditorScene";
+import { configureViewportShadows } from "@/renderer/scene/SceneLighting";
+import { useSelectionStore } from "@/state/selectionStore";
+import { AUDIENCE_CAMERA_POSITION } from "@/state/viewportStore";
+import { Canvas } from "@react-three/fiber";
 
 export function ViewportCanvas() {
   const clear = useSelectionStore((state) => state.clear);
@@ -11,8 +12,14 @@ export function ViewportCanvas() {
   return (
     <Canvas
       className="h-full w-full"
-      dpr={[1, 1.75]}
-      gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
+      dpr={1}
+      shadows="percentage"
+      gl={{
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+        toneMappingExposure: 1.06,
+      }}
       camera={{
         position: [
           AUDIENCE_CAMERA_POSITION.x,
@@ -22,6 +29,9 @@ export function ViewportCanvas() {
         fov: 46,
         near: 0.1,
         far: 400,
+      }}
+      onCreated={({ gl }) => {
+        configureViewportShadows(gl);
       }}
       onPointerMissed={() => {
         clear();

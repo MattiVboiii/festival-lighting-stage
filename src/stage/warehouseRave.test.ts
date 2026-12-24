@@ -21,14 +21,16 @@ describe("warehouse rave scene", () => {
         "Booth LED Backdrop",
         "Left Speaker Stack",
         "Right Flown Array",
-        "Right Mezzanine",
-        "Disco Ball",
+        "VIP Mezzanine",
+        "VIP Stair",
         "Rear Lighting Truss",
         "Front Dancefloor Truss",
         "Left Longitudinal Truss",
       ]),
     );
     expect(stage.objects.length).toBeGreaterThan(70);
+    expect(names).not.toContain("Disco Ball");
+    expect(names).not.toContain("Disco Ball Motor");
 
     const ceiling = stage.objects.find((object) => object.name === "Warehouse Ceiling");
     expect(ceiling?.position.y).toBeGreaterThan(WAREHOUSE_HALL_HEIGHT);

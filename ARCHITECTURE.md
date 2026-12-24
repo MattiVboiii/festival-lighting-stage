@@ -59,11 +59,11 @@ The generator converts analysis, sections, and fixture groups into time-evaluabl
 
 Playback uses the HTML audio element as the authoritative clock. `requestAnimationFrame` reads `audio.currentTime` and evaluates fixture states from the show timeline, so pause, resume, and seeking stay aligned. Moving heads slew toward those targets at realistic pan and tilt speeds, and they snap only when playback seeks.
 
-When a generated show is previewed, fixture pan, tilt, dimmer, color, wash, blinder, and strobe values come from that evaluation rather than from sequential event playback. Wash and spot fixtures also drive a small number of real spotlights, while beams use shaded cones rather than a light per fixture. A stage haze volume scatters those beams in the air so shafts stay visible between the fixture and the surface they hit.
+When a generated show is previewed, fixture pan, tilt, dimmer, color, wash, blinder, strobe, and laser values come from that evaluation rather than from sequential event playback. Moving heads drive physically based spotlights so the beam that is drawn in the air is the same light that lands on the floor and walls. Moving-head shafts are raymarched volumes with a Gaussian cross-section. Each shaft stops at the scene depth of the first surface in front of the camera, and a soft surface pool marks the contact halo. Wide static fixtures light the room with spotlights instead of cone volumes. Lasers use shaded shafts rather than a light per fixture. The viewport uses physically based materials, image-based environment lighting, one shadow-casting directional light, and bloom. Full path tracing is not used because the editor has to stay interactive while fixtures and the camera move.
 
 ## Persistence
 
-Projects are stored as a versioned `fls-project` payload. Schema version 1 projects migrate to version 2, version 2 projects remount the template fixtures under the trusses, and version 3 projects rebuild the mainstage rig so every truss is supported. New projects can start from Template 1, the outdoor EDM mainstage, or Template 2, an indoor warehouse rave hall. Audio assets live in a separate IndexedDB table keyed by project.
+Projects are stored as a versioned `fls-project` payload. Schema version 1 projects migrate to version 2, version 2 projects remount the template fixtures under the trusses, version 3 projects rebuild the mainstage rig so every truss is supported, version 4 projects refresh the warehouse scene and add lasers, and version 5 projects drop the temporary roof LED strips. New projects can start from Template 1, the outdoor EDM mainstage, or Template 2, an indoor warehouse rave hall. Audio assets live in a separate IndexedDB table keyed by project.
 
 ## Coordinate system
 

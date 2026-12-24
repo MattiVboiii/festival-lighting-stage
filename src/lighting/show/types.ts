@@ -26,6 +26,8 @@ export type ShowGroupRole =
   | "rear-beams"
   | "wash"
   | "led-bars"
+  | "led-strips"
+  | "lasers"
   | "blinders"
   | "strobes"
   | "other";

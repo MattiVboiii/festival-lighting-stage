@@ -44,7 +44,7 @@ describe("project serialization", () => {
     if (!restored.ok) {
       return;
     }
-    expect(restored.project.schemaVersion).toBe(4);
+    expect(restored.project.schemaVersion).toBe(6);
     expect(restored.project.audio).toBeNull();
     expect(restored.project.show.generated).toBeNull();
   });
@@ -81,7 +81,7 @@ describe("project serialization", () => {
     const template = project.fixtures.find(
       (fixture) => fixture.name === "Beam R1",
     );
-    expect(restored.project.schemaVersion).toBe(4);
+    expect(restored.project.schemaVersion).toBe(6);
     expect(beam?.position).toEqual(template?.position);
     expect(beam?.rotation).toEqual(template?.rotation);
   });
@@ -131,13 +131,103 @@ describe("project serialization", () => {
       (fixture) => fixture.name === "Beam U1",
     );
 
-    expect(restored.project.schemaVersion).toBe(4);
+    expect(restored.project.schemaVersion).toBe(6);
     expect(roof?.position.z).toBe(
       project.stage.objects.find((object) => object.name === "Upper Roof Truss")
         ?.position.z,
     );
     expect(rearSupport).toBeDefined();
     expect(beam?.position).toEqual(template?.position);
+  });
+
+  it("upgrades schema version 4 warehouse scenes and adds the new fixtures", () => {
+    const project = createLightingProject("Warehouse Legacy", "warehouse-rave");
+    const legacy = {
+      format: "fls-project",
+      schemaVersion: 4,
+      project: {
+        ...project,
+        schemaVersion: 4,
+        fixtures: project.fixtures.filter(
+          (fixture) => fixture.type !== "laser",
+        ),
+        groups: project.groups.filter((group) => group.name !== "Lasers"),
+        stage: {
+          ...project.stage,
+          objects: [
+            ...project.stage.objects.filter(
+              (object) => object.name !== "VIP Stair",
+            ),
+            {
+              ...project.stage.objects[0]!,
+              id: "stg_disco",
+              name: "Disco Ball",
+              kind: "prop",
+            },
+          ],
+        },
+      },
+    };
+
+    const restored = deserializeProject(legacy);
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) {
+      return;
+    }
+
+    expect(restored.project.schemaVersion).toBe(6);
+    expect(
+      restored.project.stage.objects.some(
+        (object) => object.name === "Disco Ball",
+      ),
+    ).toBe(false);
+    expect(
+      restored.project.stage.objects.some(
+        (object) => object.name === "VIP Stair",
+      ),
+    ).toBe(true);
+    expect(
+      restored.project.fixtures.some((fixture) => fixture.type === "laser"),
+    ).toBe(true);
+    expect(
+      restored.project.fixtures.some((fixture) => fixture.type === "led-strip"),
+    ).toBe(false);
+  });
+
+  it("drops schema version 5 roof LED strips from existing projects", () => {
+    const project = createLightingProject("Warehouse Strips", "warehouse-rave");
+    const withStrips = {
+      format: "fls-project",
+      schemaVersion: 5,
+      project: {
+        ...project,
+        schemaVersion: 5,
+        fixtures: [
+          ...project.fixtures,
+          {
+            ...project.fixtures[0]!,
+            id: "fx_strip_roof",
+            name: "Strip Roof L1",
+            type: "led-strip",
+            profileId: "profile_led_strip",
+          },
+        ],
+      },
+    };
+
+    const restored = deserializeProject(withStrips);
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) {
+      return;
+    }
+
+    expect(restored.project.schemaVersion).toBe(6);
+    expect(
+      restored.project.fixtures.some((fixture) => fixture.type === "led-strip"),
+    ).toBe(false);
+    expect(
+      restored.project.fixtures.some((fixture) => fixture.type === "laser"),
+    ).toBe(true);
   });
 
   it("rejects corrupted JSON and unsupported schemas", () => {

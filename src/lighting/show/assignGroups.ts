@@ -7,6 +7,8 @@ const ROLE_BY_GROUP_NAME: Record<(typeof INITIAL_GROUP_NAMES)[number], ShowGroup
   "Rear Beams": "rear-beams",
   "Wash Fixtures": "wash",
   "LED Bars": "led-bars",
+  "LED Strips": "led-strips",
+  Lasers: "lasers",
   Blinders: "blinders",
   Strobes: "strobes",
 };
@@ -16,6 +18,8 @@ const ROLE_BY_TYPE: Record<FixtureType, ShowGroupRole> = {
   "moving-head-beam": "rear-beams",
   "moving-head-wash": "wash",
   "led-bar": "led-bars",
+  "led-strip": "led-strips",
+  laser: "lasers",
   blinder: "blinders",
   strobe: "strobes",
 };

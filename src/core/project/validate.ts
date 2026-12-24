@@ -11,6 +11,8 @@ const FIXTURE_TYPES = new Set([
   "moving-head-spot",
   "moving-head-wash",
   "led-bar",
+  "led-strip",
+  "laser",
   "blinder",
   "strobe",
 ]);

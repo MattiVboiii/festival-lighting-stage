@@ -10,11 +10,9 @@ export function SettingsDialog() {
   const setSnapEnabled = useEditorStore((state) => state.setSnapEnabled);
   const showGrid = useViewportStore((state) => state.showGrid);
   const showBeams = useViewportStore((state) => state.showBeams);
-  const showHaze = useViewportStore((state) => state.showHaze);
   const showAxes = useViewportStore((state) => state.showAxes);
   const setShowGrid = useViewportStore((state) => state.setShowGrid);
   const setShowBeams = useViewportStore((state) => state.setShowBeams);
-  const setShowHaze = useViewportStore((state) => state.setShowHaze);
   const setShowAxes = useViewportStore((state) => state.setShowAxes);
 
   if (!open) {
@@ -42,11 +40,6 @@ export function SettingsDialog() {
             label="Show fixture beams"
             checked={showBeams}
             onChange={setShowBeams}
-          />
-          <Toggle
-            label="Show stage haze"
-            checked={showHaze}
-            onChange={setShowHaze}
           />
           <Toggle
             label="Show orientation gizmo"

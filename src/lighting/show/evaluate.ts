@@ -235,9 +235,21 @@ export function evaluateShowAtTime(
   timeSeconds: number,
   settings: ShowGenerationSettings = show.settings,
 ): Record<string, FixtureState> {
+  const drivenIds = new Set<string>();
+  for (const effect of show.effects) {
+    for (const fixtureId of effect.fixtureIds) {
+      drivenIds.add(fixtureId);
+    }
+  }
+
   const states: Record<string, FixtureState> = {};
   for (const fixture of fixtures) {
-    states[fixture.id] = restingState();
+    states[fixture.id] = drivenIds.has(fixture.id)
+      ? restingState()
+      : {
+          ...fixture.state,
+          color: { ...fixture.state.color },
+        };
   }
 
   const time = clamp(timeSeconds, 0, Math.max(show.durationSeconds, 0));
@@ -262,7 +274,7 @@ export function evaluateShowAtTime(
     }
   }
 
-  applyMusicalFeel(states, fixtures, show, time);
+  applyMusicalFeel(states, fixtures, show, time, drivenIds);
 
   for (const fixture of fixtures) {
     const state = states[fixture.id];
@@ -284,8 +296,10 @@ export function evaluateShowAtTime(
 function pulseScaleForType(type: Fixture["type"]): number {
   switch (type) {
     case "led-bar":
+    case "led-strip":
       return 1;
     case "moving-head-beam":
+    case "laser":
       return 0.92;
     case "strobe":
       return 0.7;
@@ -303,6 +317,7 @@ function applyMusicalFeel(
   fixtures: readonly Fixture[],
   show: GeneratedLightingShow,
   timeSeconds: number,
+  drivenIds: ReadonlySet<string>,
 ): void {
   const beatTimes = show.beatTimes ?? [];
   if (beatTimes.length === 0) {
@@ -319,7 +334,7 @@ function applyMusicalFeel(
 
   for (const fixture of fixtures) {
     const state = states[fixture.id];
-    if (!state || state.dimmer <= 0.015) {
+    if (!state || state.dimmer <= 0.015 || !drivenIds.has(fixture.id)) {
       continue;
     }
     const typePulse = pulseAmount * pulseScaleForType(fixture.type);
@@ -328,8 +343,10 @@ function applyMusicalFeel(
       1 - energyFollow * 0.42 + energyFollow * 0.42 * (0.35 + energy * 0.65);
     const lowBoost =
       fixture.type === "moving-head-beam" ||
+      fixture.type === "laser" ||
       fixture.type === "blinder" ||
-      fixture.type === "led-bar"
+      fixture.type === "led-bar" ||
+      fixture.type === "led-strip"
         ? 0.88 + low * 0.22
         : 1;
     state.dimmer = clamp01(state.dimmer * beatMod * energyMod * lowBoost);

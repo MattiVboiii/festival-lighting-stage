@@ -100,28 +100,50 @@ function FloorMesh({
 
   return (
     <group>
-      <mesh>
+      <mesh receiveShadow>
         <boxGeometry args={[width, height, depth]} />
-        <meshStandardMaterial {...stainedConcrete} />
+        <meshStandardMaterial
+          color="#5c564d"
+          metalness={0.08}
+          roughness={0.48}
+          polygonOffset
+          polygonOffsetFactor={1}
+          polygonOffsetUnits={1}
+        />
       </mesh>
       {jointsX.map((x) => (
-        <mesh key={`jx-${x}`} position={[x, height / 2 + 0.004, 0]}>
-          <boxGeometry args={[0.04, 0.006, depth - 0.4]} />
+        <mesh
+          key={`jx-${x}`}
+          position={[x, height / 2 + 0.003, 0]}
+          receiveShadow
+        >
+          <boxGeometry args={[0.04, 0.004, depth - 0.4]} />
           <meshStandardMaterial color="#2f2c28" roughness={0.95} />
         </mesh>
       ))}
       {jointsZ.map((z) => (
-        <mesh key={`jz-${z}`} position={[0, height / 2 + 0.004, z]}>
-          <boxGeometry args={[width - 0.4, 0.006, 0.04]} />
+        <mesh
+          key={`jz-${z}`}
+          position={[0, height / 2 + 0.007, z]}
+          receiveShadow
+        >
+          <boxGeometry args={[width - 0.4, 0.004, 0.04]} />
           <meshStandardMaterial color="#2f2c28" roughness={0.95} />
         </mesh>
       ))}
       <mesh
-        position={[0, height / 2 + 0.006, 8]}
+        position={[0, height / 2 + 0.0015, 8]}
         rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
       >
         <circleGeometry args={[7.4, 40]} />
-        <meshStandardMaterial color="#3a332c" roughness={0.82} />
+        <meshStandardMaterial
+          color="#3a332c"
+          roughness={0.82}
+          polygonOffset
+          polygonOffsetFactor={-1}
+          polygonOffsetUnits={-1}
+        />
       </mesh>
     </group>
   );
@@ -291,20 +313,6 @@ function PropMesh({
   ) {
     return <PipeMesh width={width} height={height} depth={depth} />;
   }
-  if (name.includes("Disco Ball")) {
-    return (
-      <mesh>
-        <sphereGeometry args={[Math.max(width, height, depth) / 2, 24, 18]} />
-        <meshStandardMaterial
-          color="#d7dde6"
-          metalness={0.95}
-          roughness={0.12}
-          emissive="#8aa0b8"
-          emissiveIntensity={0.12}
-        />
-      </mesh>
-    );
-  }
   if (name.includes("Exit")) {
     return (
       <mesh>
@@ -321,7 +329,11 @@ function PropMesh({
   if (name.includes("Shutter")) {
     return <ShutterMesh width={width} height={height} depth={depth} />;
   }
-  if (name.includes("Mezzanine") && !name.includes("Rail")) {
+  if (
+    (name.includes("Mezzanine") || name.includes("VIP")) &&
+    !name.includes("Rail") &&
+    !name.includes("Stair")
+  ) {
     return <MezzanineMesh width={width} height={height} depth={depth} />;
   }
   if (name.includes("Rail") || name.includes("Cage")) {

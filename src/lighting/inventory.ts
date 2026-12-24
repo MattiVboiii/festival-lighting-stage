@@ -38,6 +38,7 @@ export const FIXTURE_INVENTORY: ReadonlyArray<{
   { type: "moving-head-spot", quantity: 8 },
   { type: "moving-head-wash", quantity: 8 },
   { type: "led-bar", quantity: 12 },
+  { type: "laser", quantity: 4 },
   { type: "blinder", quantity: 8 },
   { type: "strobe", quantity: 4 },
 ];
@@ -147,6 +148,15 @@ export function createTemplatePlacements(
       type: "strobe",
       name: `Strobe ${index + 1}`,
       position,
+      rotation: vec3(0, 180, 0),
+    });
+  });
+
+  spreadX(4, 14).forEach((x, index) => {
+    placements.push({
+      type: "laser",
+      name: `Laser ${index + 1}`,
+      position: vec3(x, hangYUnderTruss(EDM_LIGHTING_TRUSSES.rear.y), EDM_LIGHTING_TRUSSES.rear.z),
       rotation: vec3(0, 180, 0),
     });
   });

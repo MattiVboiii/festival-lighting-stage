@@ -5,6 +5,8 @@ import {
   PREVIOUS_PROJECT_SCHEMA_VERSION,
   PROJECT_FORMAT,
   PROJECT_SCHEMA_VERSION,
+  ROOF_STRIP_SCHEMA_VERSION,
+  WAREHOUSE_LIGHTING_SCHEMA_VERSION,
   type LightingProject,
   type ProjectSummary,
   type SerializedProject,
@@ -46,7 +48,9 @@ export function deserializeProject(value: unknown): ValidationResult {
     value.schemaVersion !== PROJECT_SCHEMA_VERSION &&
     value.schemaVersion !== LEGACY_PROJECT_SCHEMA_VERSION &&
     value.schemaVersion !== HUNG_FIXTURE_SCHEMA_VERSION &&
-    value.schemaVersion !== PREVIOUS_PROJECT_SCHEMA_VERSION
+    value.schemaVersion !== PREVIOUS_PROJECT_SCHEMA_VERSION &&
+    value.schemaVersion !== WAREHOUSE_LIGHTING_SCHEMA_VERSION &&
+    value.schemaVersion !== ROOF_STRIP_SCHEMA_VERSION
   ) {
     return {
       ok: false,

@@ -6,6 +6,8 @@ export const INITIAL_GROUP_NAMES = [
   "Rear Beams",
   "Wash Fixtures",
   "LED Bars",
+  "LED Strips",
+  "Lasers",
   "Blinders",
   "Strobes",
 ] as const;
@@ -17,6 +19,8 @@ const GROUP_COLORS: Record<InitialGroupName, string> = {
   "Rear Beams": "#5eb0ff",
   "Wash Fixtures": "#e36ad4",
   "LED Bars": "#3ecfcf",
+  "LED Strips": "#7dd3fc",
+  Lasers: "#4ade80",
   Blinders: "#f0c36a",
   Strobes: "#f4f4f5",
 };
@@ -31,6 +35,10 @@ export function groupNameForFixtureType(type: FixtureType): InitialGroupName {
       return "Wash Fixtures";
     case "led-bar":
       return "LED Bars";
+    case "led-strip":
+      return "LED Strips";
+    case "laser":
+      return "Lasers";
     case "blinder":
       return "Blinders";
     case "strobe":

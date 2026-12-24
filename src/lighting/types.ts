@@ -5,6 +5,8 @@ export type FixtureType =
   | "moving-head-spot"
   | "moving-head-wash"
   | "led-bar"
+  | "led-strip"
+  | "laser"
   | "blinder"
   | "strobe";
 
