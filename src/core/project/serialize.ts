@@ -1,0 +1,61 @@
+import {
+  PROJECT_FORMAT,
+  PROJECT_SCHEMA_VERSION,
+  type LightingProject,
+  type ProjectSummary,
+  type SerializedProject,
+} from "@/core/project/types";
+import { validateLightingProject, type ValidationResult } from "@/core/project/validate";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+export function serializeProject(project: LightingProject): SerializedProject {
+  return {
+    format: PROJECT_FORMAT,
+    schemaVersion: PROJECT_SCHEMA_VERSION,
+    project: structuredClone(project),
+  };
+}
+
+export function serializeProjectJson(project: LightingProject): string {
+  return JSON.stringify(serializeProject(project));
+}
+
+export function deserializeProject(value: unknown): ValidationResult {
+  if (!isRecord(value)) {
+    return { ok: false, error: "Serialized project is not an object." };
+  }
+
+  if (value.format !== PROJECT_FORMAT) {
+    return { ok: false, error: "File is not a Festival Lighting Studio project." };
+  }
+
+  if (value.schemaVersion !== PROJECT_SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: `Unsupported project schema version: ${String(value.schemaVersion)}.`,
+    };
+  }
+
+  return validateLightingProject(value.project);
+}
+
+export function deserializeProjectJson(json: string): ValidationResult {
+  try {
+    return deserializeProject(JSON.parse(json) as unknown);
+  } catch {
+    return { ok: false, error: "Project file is not valid JSON." };
+  }
+}
+
+export function toProjectSummary(project: LightingProject): ProjectSummary {
+  return {
+    id: project.id,
+    name: project.name,
+    createdAt: project.createdAt,
+    updatedAt: project.updatedAt,
+    fixtureCount: project.fixtures.length,
+  };
+}
