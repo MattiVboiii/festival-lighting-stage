@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
+  CircleHelp,
   Move,
   Redo2,
   RotateCw,
@@ -10,6 +11,8 @@ import {
   Settings,
   Undo2,
 } from "lucide-react";
+import { BetaBadge, BrandMark } from "@/ui/brand/Brand";
+import { PRODUCT_NAME } from "@/product/info";
 import { formatDuration } from "@/audio/formats";
 import { sectionAtTime } from "@/audio/analysis/sections";
 import { useEditorStore } from "@/state/editorStore";
@@ -28,6 +31,7 @@ export function TopToolbar() {
   const saveStatus = useEditorStore((state) => state.saveStatus);
   const saveError = useEditorStore((state) => state.saveError);
   const setSettingsOpen = useEditorStore((state) => state.setSettingsOpen);
+  const setHelpOpen = useEditorStore((state) => state.setHelpOpen);
   const currentTime = usePlaybackStore((state) => state.currentTime);
   const analysis = useProjectStore((state) => state.project?.analysis ?? null);
   const generated = useProjectStore((state) => state.project?.show.generated ?? null);
@@ -45,11 +49,12 @@ export function TopToolbar() {
   return (
     <header className="flex h-10 shrink-0 items-center gap-2 border-b border-zinc-800 bg-[#12151a] px-2">
       <Link href="/" className="flex items-center gap-2 pr-2">
-        <span className="flex h-6 w-6 items-center justify-center rounded-sm bg-amber-500 text-[10px] font-bold text-black">
-          FLS
-        </span>
+        <BrandMark />
         <span className="hidden text-xs font-semibold tracking-wide text-zinc-100 sm:inline">
-          Festival Lighting Studio
+          {PRODUCT_NAME}
+        </span>
+        <span className="hidden sm:inline">
+          <BetaBadge />
         </span>
       </Link>
 
@@ -103,6 +108,9 @@ export function TopToolbar() {
       <ToolbarButton label="Save" onClick={() => void saveNow()}>
         <Save size={14} />
       </ToolbarButton>
+      <ToolbarButton label="Help" onClick={() => setHelpOpen(true)}>
+        <CircleHelp size={14} />
+      </ToolbarButton>
       <ToolbarButton label="Settings" onClick={() => setSettingsOpen(true)}>
         <Settings size={14} />
       </ToolbarButton>
@@ -127,6 +135,7 @@ function ToolbarButton({
     <button
       type="button"
       title={label}
+      aria-label={label}
       disabled={disabled}
       onClick={onClick}
       className={`flex h-7 w-7 items-center justify-center rounded-sm border text-zinc-200 disabled:opacity-35 ${

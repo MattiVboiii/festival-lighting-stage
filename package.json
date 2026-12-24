@@ -2,6 +2,11 @@
   "name": "festival-lighting-stage",
   "version": "0.1.0",
   "private": true,
+  "description": "Local-first 3D festival lighting studio. Public beta.",
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "postinstall": "node scripts/copy-runtime-assets.mjs",
     "predev": "node scripts/copy-runtime-assets.mjs",

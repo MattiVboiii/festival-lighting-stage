@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
-import type { Group, Material, Mesh } from "three";
+import { toEulerRadians, toTuple } from "@/renderer/coords";
 import { registerSceneObject } from "@/renderer/objectRegistry";
 import { LedScreen } from "@/renderer/stage/LedScreen";
 import { SpeakerArray } from "@/renderer/stage/SpeakerArray";
 import { TrussMesh } from "@/renderer/stage/TrussMesh";
 import { WarehouseGeometry } from "@/renderer/stage/WarehouseGeometry";
-import { toEulerRadians, toTuple } from "@/renderer/coords";
 import type { StageObject } from "@/stage/types";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import type { Group, Material, Mesh } from "three";
 
 const deckMaterial = {
   color: "#1b1e24",
@@ -22,7 +22,11 @@ interface StageObjectMeshProps {
   onSelect: (id: string) => void;
 }
 
-export function StageObjectMesh({ object, selected, onSelect }: StageObjectMeshProps) {
+export function StageObjectMesh({
+  object,
+  selected,
+  onSelect,
+}: StageObjectMeshProps) {
   const [width, height, depth] = toTuple(object.size);
   const groupRef = useRef<Group>(null);
 
@@ -70,11 +74,21 @@ export function StageObjectMesh({ object, selected, onSelect }: StageObjectMeshP
         onSelect(object.id);
       }}
     >
-      <StageGeometry object={object} width={width} height={height} depth={depth} />
+      <StageGeometry
+        object={object}
+        width={width}
+        height={height}
+        depth={depth}
+      />
       {selected ? (
         <mesh>
           <boxGeometry args={[width + 0.18, height + 0.18, depth + 0.18]} />
-          <meshBasicMaterial color="#e0b15a" wireframe transparent opacity={0.85} />
+          <meshBasicMaterial
+            color="#e0b15a"
+            wireframe
+            transparent
+            opacity={0.85}
+          />
         </mesh>
       ) : null}
     </group>
@@ -138,11 +152,19 @@ function StageGeometry({
         <group>
           <mesh>
             <boxGeometry args={[width, height, depth]} />
-            <meshStandardMaterial color="#15181e" metalness={0.4} roughness={0.45} />
+            <meshStandardMaterial
+              color="#15181e"
+              metalness={0.4}
+              roughness={0.45}
+            />
           </mesh>
           <mesh position={[0, height / 2 + 0.08, 0]}>
             <boxGeometry args={[width * 0.72, 0.12, depth * 0.55]} />
-            <meshStandardMaterial color="#2c313a" metalness={0.5} roughness={0.35} />
+            <meshStandardMaterial
+              color="#2c313a"
+              metalness={0.5}
+              roughness={0.35}
+            />
           </mesh>
           <mesh position={[0, height / 2 + 0.28, -0.2]}>
             <boxGeometry args={[1.4, 0.18, 0.7]} />
@@ -211,13 +233,21 @@ function StageGeometry({
           <group>
             <mesh>
               <boxGeometry args={[width, height, depth]} />
-              <meshStandardMaterial color="#8b9098" metalness={0.72} roughness={0.32} />
+              <meshStandardMaterial
+                color="#8b9098"
+                metalness={0.72}
+                roughness={0.32}
+              />
             </mesh>
             <mesh position={[0, height / 2 - 0.08, 0]}>
               <boxGeometry
                 args={[Math.max(width, 0.08), 0.08, Math.max(depth, 0.08)]}
               />
-              <meshStandardMaterial color="#c0c5cc" metalness={0.8} roughness={0.25} />
+              <meshStandardMaterial
+                color="#c0c5cc"
+                metalness={0.8}
+                roughness={0.25}
+              />
             </mesh>
           </group>
         );
@@ -225,7 +255,11 @@ function StageGeometry({
       return (
         <mesh>
           <boxGeometry args={[width, height, depth]} />
-          <meshStandardMaterial color="#3a404a" metalness={0.6} roughness={0.4} />
+          <meshStandardMaterial
+            color="#3a404a"
+            metalness={0.6}
+            roughness={0.4}
+          />
         </mesh>
       );
     case "floor":

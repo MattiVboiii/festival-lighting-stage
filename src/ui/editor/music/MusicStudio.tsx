@@ -173,7 +173,8 @@ export function MusicStudio() {
             </div>
           ) : (
             <div className="text-[11px] text-zinc-600">
-              No song loaded. Audio stays on this device.
+              No song loaded. Audio stays on this device. Preview can flash
+              strobes and lasers.
             </div>
           )}
           <div className="mt-auto flex flex-col gap-1">

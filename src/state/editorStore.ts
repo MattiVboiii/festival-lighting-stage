@@ -8,6 +8,7 @@ export interface EditorUiState {
   rightSidebarOpen: boolean;
   bottomPanelOpen: boolean;
   settingsOpen: boolean;
+  helpOpen: boolean;
   transformMode: TransformMode;
   snapEnabled: boolean;
   saveStatus: SaveStatus;
@@ -18,6 +19,7 @@ export interface EditorUiState {
   toggleRightSidebar: () => void;
   toggleBottomPanel: () => void;
   setSettingsOpen: (open: boolean) => void;
+  setHelpOpen: (open: boolean) => void;
   setTransformMode: (mode: TransformMode) => void;
   setSnapEnabled: (enabled: boolean) => void;
   setSaveStatus: (status: SaveStatus, error?: string | null) => void;
@@ -30,6 +32,7 @@ export const useEditorStore = create<EditorUiState>((set) => ({
   rightSidebarOpen: true,
   bottomPanelOpen: true,
   settingsOpen: false,
+  helpOpen: false,
   transformMode: "translate",
   snapEnabled: false,
   saveStatus: "idle",
@@ -45,6 +48,7 @@ export const useEditorStore = create<EditorUiState>((set) => ({
   toggleRightSidebar: () => set((state) => ({ rightSidebarOpen: !state.rightSidebarOpen })),
   toggleBottomPanel: () => set((state) => ({ bottomPanelOpen: !state.bottomPanelOpen })),
   setSettingsOpen: (open) => set({ settingsOpen: open }),
+  setHelpOpen: (open) => set({ helpOpen: open }),
   setTransformMode: (mode) => set({ transformMode: mode }),
   setSnapEnabled: (enabled) => set({ snapEnabled: enabled }),
   setSaveStatus: (status, error = null) => set({ saveStatus: status, saveError: error }),

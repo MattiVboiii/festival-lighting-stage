@@ -27,8 +27,8 @@ import {
 } from "@/stage/edmMainstage";
 import { WAREHOUSE_RAVE_TEMPLATE_ID } from "@/stage/warehouseRave";
 
-export type { TemplatePlacement };
 export { hangYUnderTruss };
+export type { TemplatePlacement };
 
 export const FIXTURE_INVENTORY: ReadonlyArray<{
   type: FixtureType;
@@ -156,7 +156,11 @@ export function createTemplatePlacements(
     placements.push({
       type: "laser",
       name: `Laser ${index + 1}`,
-      position: vec3(x, hangYUnderTruss(EDM_LIGHTING_TRUSSES.rear.y), EDM_LIGHTING_TRUSSES.rear.z),
+      position: vec3(
+        x,
+        hangYUnderTruss(EDM_LIGHTING_TRUSSES.rear.y),
+        EDM_LIGHTING_TRUSSES.rear.z,
+      ),
       rotation: vec3(0, 180, 0),
     });
   });

@@ -13,6 +13,7 @@ import { ViewportLoader } from "@/renderer/ViewportLoader";
 import { BottomPanel } from "@/ui/editor/BottomPanel";
 import { HierarchyPanel } from "@/ui/editor/HierarchyPanel";
 import { InspectorPanel } from "@/ui/editor/InspectorPanel";
+import { HelpDialog } from "@/ui/editor/HelpDialog";
 import { SettingsDialog } from "@/ui/editor/SettingsDialog";
 import { TopToolbar } from "@/ui/editor/TopToolbar";
 import { ViewportHud } from "@/ui/editor/ViewportHud";
@@ -32,6 +33,7 @@ export function EditorShell({ projectId }: { projectId: string }) {
   const undo = useProjectStore((state) => state.undo);
   const redo = useProjectStore((state) => state.redo);
   const setTransformMode = useEditorStore((state) => state.setTransformMode);
+  const setHelpOpen = useEditorStore((state) => state.setHelpOpen);
   const clearSelection = useSelectionStore((state) => state.clear);
 
   useEffect(() => {
@@ -107,6 +109,11 @@ export function EditorShell({ projectId }: { projectId: string }) {
       }
       if (event.key === "Escape") {
         clearSelection();
+        setHelpOpen(false);
+      }
+      if (event.key === "?" || (event.shiftKey && event.key === "/")) {
+        event.preventDefault();
+        setHelpOpen(true);
       }
       if (event.key === " " || event.code === "Space") {
         event.preventDefault();
@@ -120,7 +127,7 @@ export function EditorShell({ projectId }: { projectId: string }) {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [clearSelection, redo, setTransformMode, undo]);
+  }, [clearSelection, redo, setHelpOpen, setTransformMode, undo]);
 
   if (loadError) {
     return (
@@ -174,6 +181,7 @@ export function EditorShell({ projectId }: { projectId: string }) {
       </div>
       <BottomPanel />
       <SettingsDialog />
+      <HelpDialog />
     </div>
   );
 }

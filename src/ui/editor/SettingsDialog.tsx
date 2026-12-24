@@ -1,5 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import {
+  PRODUCT_LICENSE,
+  PRODUCT_NAME,
+  PRODUCT_STATUS,
+  PRODUCT_VERSION,
+} from "@/product/info";
 import { useEditorStore } from "@/state/editorStore";
 import { useViewportStore } from "@/state/viewportStore";
 
@@ -56,6 +63,21 @@ export function SettingsDialog() {
           World units are meters. X is left/right, Y is up, and the audience
           stands on negative Z.
         </p>
+        <p className="mt-3 text-[11px] leading-5 text-zinc-500">
+          {PRODUCT_NAME} {PRODUCT_VERSION} · {PRODUCT_STATUS}. Licensed under{" "}
+          {PRODUCT_LICENSE}. Press ? for keyboard shortcuts.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
+          <Link href="/about" className="text-amber-400 hover:text-amber-300">
+            About
+          </Link>
+          <Link href="/privacy" className="text-amber-400 hover:text-amber-300">
+            Privacy
+          </Link>
+          <Link href="/legal" className="text-amber-400 hover:text-amber-300">
+            Legal
+          </Link>
+        </div>
       </div>
     </div>
   );

@@ -1,5 +1,10 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { EditorShell } from "@/ui/editor/EditorShell";
+
+export const metadata: Metadata = {
+  title: "Editor",
+};
 
 async function EditorPageContent({
   params,

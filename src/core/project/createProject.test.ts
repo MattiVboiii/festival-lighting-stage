@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
 import { createLightingProject } from "@/core/project/createProject";
 import { PROJECT_SCHEMA_VERSION } from "@/core/project/types";
+import { INITIAL_GROUP_NAMES } from "@/lighting/groups";
 import { TOTAL_FIXTURE_COUNT } from "@/lighting/inventory";
 import { WAREHOUSE_FIXTURE_COUNT } from "@/lighting/warehousePlacements";
-import { INITIAL_GROUP_NAMES } from "@/lighting/groups";
 import { TEMPLATE_1_ID, TEMPLATE_2_ID } from "@/stage/templates";
+import { describe, expect, it } from "vitest";
 
 describe("createLightingProject", () => {
   it("creates a versioned Template 1 project with the required fixture inventory", () => {
@@ -14,7 +14,9 @@ describe("createLightingProject", () => {
     expect(project.name).toBe("Warehouse Test");
     expect(project.stage.templateId).toBe(TEMPLATE_1_ID);
     expect(project.fixtures).toHaveLength(TOTAL_FIXTURE_COUNT);
-    expect(project.groups.map((group) => group.name)).toEqual([...INITIAL_GROUP_NAMES]);
+    expect(project.groups.map((group) => group.name)).toEqual([
+      ...INITIAL_GROUP_NAMES,
+    ]);
     expect(new Set(project.fixtures.map((fixture) => fixture.id)).size).toBe(
       TOTAL_FIXTURE_COUNT,
     );
@@ -26,10 +28,12 @@ describe("createLightingProject", () => {
     expect(project.stage.templateId).toBe(TEMPLATE_2_ID);
     expect(project.stage.name).toBe("Underground Warehouse Rave");
     expect(project.fixtures).toHaveLength(WAREHOUSE_FIXTURE_COUNT);
-    expect(project.stage.objects.some((object) => object.kind === "pillar")).toBe(
-      true,
-    );
-    expect(project.groups.map((group) => group.name)).toEqual([...INITIAL_GROUP_NAMES]);
+    expect(
+      project.stage.objects.some((object) => object.kind === "pillar"),
+    ).toBe(true);
+    expect(project.groups.map((group) => group.name)).toEqual([
+      ...INITIAL_GROUP_NAMES,
+    ]);
   });
 
   it("assigns every fixture a profile, transform, and group", () => {

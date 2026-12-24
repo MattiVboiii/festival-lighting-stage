@@ -13,9 +13,12 @@ import {
   listProjects,
   renameStoredProject,
 } from "@/storage/projectRepository";
+import { BrandLockup, SiteFooter } from "@/ui/brand/Brand";
 import { ConfirmDialog } from "@/ui/dashboard/ConfirmDialog";
+import { DashboardIntro } from "@/ui/dashboard/DashboardIntro";
 import { formatDateTime } from "@/ui/shared/formatDate";
 import { FolderOpen, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -110,23 +113,24 @@ export function DashboardPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#0d0f13] text-zinc-200">
-      <header className="flex h-11 items-center justify-between border-b border-zinc-800 bg-[#12151a] px-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-6 w-6 items-center justify-center rounded-sm bg-amber-500 text-[10px] font-bold text-black">
-            FLS
-          </div>
-          <div>
-            <div className="text-xs font-semibold tracking-wide">
-              Festival Lighting Studio
-            </div>
-            <div className="text-[10px] uppercase tracking-[0.16em] text-zinc-500">
-              Project Dashboard
-            </div>
-          </div>
-        </div>
+      <header className="flex h-12 items-center justify-between border-b border-zinc-800 bg-[#12151a] px-4">
+        <BrandLockup subtitle="Project Dashboard" />
+        <nav className="flex items-center gap-3 text-[11px] text-zinc-400">
+          <Link href="/about" className="hover:text-zinc-200">
+            About
+          </Link>
+          <Link href="/privacy" className="hover:text-zinc-200">
+            Privacy
+          </Link>
+          <Link href="/legal" className="hover:text-zinc-200">
+            Legal
+          </Link>
+        </nav>
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 p-4">
+        <DashboardIntro />
+
         <section className="rounded-sm border border-zinc-800 bg-[#14171c] p-3">
           <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
             New Project
@@ -205,8 +209,8 @@ export function DashboardPage() {
               <FolderOpen className="text-zinc-600" size={28} />
               <div className="text-sm text-zinc-300">No projects yet</div>
               <p className="max-w-sm text-xs leading-5 text-zinc-500">
-                Create a project from Template 1 or the warehouse rave scene.
-                Projects are stored locally in this browser.
+                Create a project from the EDM mainstage or the warehouse rave
+                hall. Projects and songs stay in this browser.
               </p>
             </div>
           ) : (
@@ -288,6 +292,8 @@ export function DashboardPage() {
           )}
         </section>
       </main>
+
+      <SiteFooter />
 
       {deleteId ? (
         <ConfirmDialog

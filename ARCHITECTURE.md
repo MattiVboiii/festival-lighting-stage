@@ -1,6 +1,6 @@
 # Festival Lighting Studio — Architecture
 
-The application is a local-first editor. Domain data is the source of truth. Three.js objects are runtime views of that data and are never serialized.
+The application is a local-first public beta. Domain data is the source of truth. Three.js objects are runtime views of that data and are never serialized.
 
 ## Runtime stack
 

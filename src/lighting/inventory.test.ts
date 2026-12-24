@@ -1,7 +1,7 @@
 import { createLightingProject } from "@/core/project/createProject";
 import { hangYUnderTruss, TOTAL_FIXTURE_COUNT } from "@/lighting/inventory";
-import { WAREHOUSE_FIXTURE_COUNT } from "@/lighting/warehousePlacements";
 import { MOVING_HEAD_CLAMP_HOOK_Y } from "@/lighting/movingHead";
+import { WAREHOUSE_FIXTURE_COUNT } from "@/lighting/warehousePlacements";
 import { TRUSS_SECTION } from "@/stage/edmMainstage";
 import { TEMPLATE_2_ID } from "@/stage/templates";
 import { describe, expect, it } from "vitest";
