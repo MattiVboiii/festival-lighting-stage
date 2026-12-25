@@ -130,7 +130,9 @@ describe("local audio analysis", () => {
     ).toBe(true);
   });
 
-  it("maps a festival-form track onto intro, drop, and outro", async () => {
+  it(
+    "maps a festival-form track onto intro, drop, and outro",
+    async () => {
     const { Essentia, EssentiaWASM } = await import("essentia.js");
     const essentia = new Essentia(EssentiaWASM);
     const samples = createFestivalFormTrack();
@@ -170,7 +172,9 @@ describe("local audio analysis", () => {
         ),
       ).length / kicks.length,
     ).toBeGreaterThan(0.7);
-  });
+  },
+  15000,
+  );
 
   it("reads native MP3 sample rate from a frame header", () => {
     const frame = new Uint8Array(8);

@@ -44,6 +44,95 @@ function mergeAdjacent(sections: SongSection[]): SongSection[] {
   return merged;
 }
 
+function barsMatch(
+  bars: BarFeatures[],
+  index: number,
+  predicate: (bar: BarFeatures) => boolean,
+  consecutive: number,
+): boolean {
+  for (let offset = 0; offset < consecutive; offset += 1) {
+    const bar = bars[index + offset];
+    if (!bar || !predicate(bar)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function breakdownGrooveSplit(
+  bars: BarFeatures[],
+  midStart: number,
+  buStart: number,
+  lowRef: number,
+): {
+  breakdown: { startSeconds: number; endSeconds: number } | null;
+  groove: { startSeconds: number; endSeconds: number } | null;
+} {
+  const midIndex = Math.max(0, barIndexAt(bars, midStart));
+  const buIndex = Math.max(midIndex + 3, barIndexAt(bars, buStart - 0.05));
+  const isBreakdown = (bar: BarFeatures) =>
+    bar.onset < 1.15 && bar.low < Math.max(lowRef * 0.35, 0.12);
+  const grooveLow = Math.max(lowRef * 0.28, 0.18);
+  const isGrooveBar = (bar: BarFeatures) =>
+    bar.low >= grooveLow &&
+    (bar.onset >= 1.32 || bar.low >= lowRef * 0.38);
+
+  let breakdownStartIndex: number | null = null;
+  for (let index = midIndex; index < buIndex - 1; index += 1) {
+    if (barsMatch(bars, index, isBreakdown, 2)) {
+      breakdownStartIndex = index;
+      break;
+    }
+  }
+  if (breakdownStartIndex === null) {
+    return { breakdown: null, groove: null };
+  }
+
+  let grooveStartIndex: number | null = null;
+  for (
+    let index = breakdownStartIndex + 2;
+    index < buIndex;
+    index += 1
+  ) {
+    const bar = bars[index];
+    if (bar && isGrooveBar(bar)) {
+      grooveStartIndex = index;
+      break;
+    }
+  }
+
+  const breakdownStartBar = bars[breakdownStartIndex];
+  if (!breakdownStartBar) {
+    return { breakdown: null, groove: null };
+  }
+
+  if (grooveStartIndex === null) {
+    return {
+      breakdown: {
+        startSeconds: breakdownStartBar.startSeconds,
+        endSeconds: buStart,
+      },
+      groove: null,
+    };
+  }
+
+  const grooveStartBar = bars[grooveStartIndex];
+  if (!grooveStartBar) {
+    return { breakdown: null, groove: null };
+  }
+
+  return {
+    breakdown: {
+      startSeconds: breakdownStartBar.startSeconds,
+      endSeconds: grooveStartBar.startSeconds,
+    },
+    groove: {
+      startSeconds: grooveStartBar.startSeconds,
+      endSeconds: buStart,
+    },
+  };
+}
+
 function barIndexAt(bars: BarFeatures[], timeSeconds: number): number {
   for (let index = 0; index < bars.length; index += 1) {
     const bar = bars[index];
@@ -199,8 +288,6 @@ export function assembleSongSections(input: {
     input.bars.map((bar) => bar.rmsDb),
     0.95,
   );
-  const lows = input.bars.map((bar) => bar.low);
-
   const sections: SongSection[] = [];
   let cursor = 0;
 
@@ -219,70 +306,24 @@ export function assembleSongSections(input: {
         add("intro", cursor, buStart);
       } else {
         const midStart = cursor;
-        const midStartIndex = barIndexAt(input.bars, midStart);
-        const buIndex = barIndexAt(input.bars, buStart - 0.05);
-        let breakdownStart: number | null = null;
-        for (let k = midStartIndex + 2; k < buIndex; k += 1) {
-          const bar = input.bars[k];
-          if (!bar || bar.startSeconds < midStart + 10) {
-            continue;
-          }
-          if (
-            lows[k] < lowRef * 0.34 &&
-            (lows[k + 1] ?? lows[k] ?? 0) < lowRef * 0.34 &&
-            (lows[k + 2] ?? lows[k] ?? 0) < lowRef * 0.34 &&
-            bar.rms < 0.58
-          ) {
-            breakdownStart = bar.startSeconds;
-            break;
-          }
-        }
-        let grooveStart: number | null = null;
-        if (breakdownStart !== null) {
-          const breakdownIndex = barIndexAt(input.bars, breakdownStart);
-          for (let k = breakdownIndex + 2; k < buIndex; k += 1) {
-            if (
-              lows[k] >= lowRef * 0.5 &&
-              (lows[k + 1] ?? lows[k] ?? 0) >= lowRef * 0.48
-            ) {
-              grooveStart = input.bars[k]?.startSeconds ?? null;
-              break;
-            }
-          }
-        }
-        if (breakdownStart !== null) {
+        const split = breakdownGrooveSplit(
+          input.bars,
+          midStart,
+          buStart,
+          lowRef,
+        );
+        if (split.breakdown) {
+          const breakdownStart = split.breakdown.startSeconds;
           if (breakdownStart > midStart + 1.2) {
             add("verse", midStart, breakdownStart);
           }
           add(
             "break",
             breakdownStart > midStart + 1.2 ? breakdownStart : midStart,
-            grooveStart ?? buStart,
+            split.breakdown.endSeconds,
           );
-          if (grooveStart !== null && grooveStart < buStart - 0.25) {
-            add("groove", grooveStart, buStart);
-          } else if (breakdownStart !== null) {
-            let grooveFrom: number | null = null;
-            const breakdownIndex = barIndexAt(input.bars, breakdownStart);
-            for (let k = buIndex - 1; k > breakdownIndex; k -= 1) {
-              const bar = input.bars[k];
-              if (!bar) {
-                continue;
-              }
-              if (bar.onset >= 2.2 && lows[k] >= lowRef * 0.42) {
-                grooveFrom = bar.startSeconds;
-              } else if (grooveFrom !== null) {
-                break;
-              }
-            }
-            if (grooveFrom !== null && grooveFrom < buStart - 0.35) {
-              const breakEnd = grooveFrom;
-              const previousBreak = sections.at(-1);
-              if (previousBreak && previousBreak.kind === "break") {
-                previousBreak.endSeconds = breakEnd;
-              }
-              add("groove", grooveFrom, buStart);
-            }
+          if (split.groove) {
+            add("groove", split.groove.startSeconds, split.groove.endSeconds);
           }
         } else {
           const midBars = input.bars.filter(
