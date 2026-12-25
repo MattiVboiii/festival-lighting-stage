@@ -19,6 +19,7 @@ export type SongSectionKind =
   | "verse"
   | "build-up"
   | "break"
+  | "groove"
   | "fake-drop"
   | "drop"
   | "melodic"

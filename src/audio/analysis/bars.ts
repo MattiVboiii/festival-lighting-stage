@@ -1,6 +1,12 @@
 import type { FrameFeatures } from "@/audio/analysis/features";
 import type { VocalRegion } from "@/audio/types";
 
+export interface BassDip {
+  startSeconds: number;
+  endSeconds: number;
+  kind: "pre-drop" | "in-drop-cut";
+}
+
 export interface BarFeatures {
   index: number;
   startSeconds: number;
@@ -179,46 +185,6 @@ export function extractBarFeatures(input: {
   });
 }
 
-function mergeBarRuns(
-  bars: BarFeatures[],
-  mask: boolean[],
-  minBars: number,
-): TimeRange[] {
-  const ranges: TimeRange[] = [];
-  let runStart: number | null = null;
-
-  const flush = (endIndex: number) => {
-    if (runStart === null) {
-      return;
-    }
-    if (endIndex - runStart + 1 >= minBars) {
-      const first = bars[runStart];
-      const last = bars[endIndex];
-      if (first && last) {
-        ranges.push({
-          startSeconds: first.startSeconds,
-          endSeconds: last.endSeconds,
-        });
-      }
-    }
-    runStart = null;
-  };
-
-  for (let index = 0; index < bars.length; index += 1) {
-    if (mask[index]) {
-      if (runStart === null) {
-        runStart = index;
-      }
-    } else if (runStart !== null) {
-      flush(index - 1);
-    }
-  }
-  if (runStart !== null) {
-    flush(bars.length - 1);
-  }
-  return ranges;
-}
-
 function novelty(bars: BarFeatures[]): number[] {
   return bars.map((bar, index) => {
     const previous = bars[index - 1];
@@ -235,89 +201,334 @@ function novelty(bars: BarFeatures[]): number[] {
   });
 }
 
-export function detectDropRanges(bars: BarFeatures[]): TimeRange[] {
+function crestDb(bar: BarFeatures): number {
+  return 20 * Math.log10(Math.max(bar.crest, 1e-9));
+}
+
+function musicBarMask(
+  bars: BarFeatures[],
+  durationSeconds: number,
+): boolean[] {
+  const silence = trailingSilenceStart(bars, durationSeconds);
+  const musicEnd = silence ?? bars.at(-1)?.endSeconds ?? durationSeconds;
+  return bars.map((bar) => bar.startSeconds < musicEnd - 1);
+}
+
+function crestThresholdFromLoudBars(
+  crestDbValues: number[],
+  loudMask: boolean[],
+): number {
+  const selected = crestDbValues
+    .filter((_, index) => loudMask[index])
+    .sort((a, b) => a - b);
+  if (selected.length < 4) {
+    return percentile(selected, 0.4);
+  }
+  let maxGap = 0;
+  let gapIndex = 0;
+  for (let index = 0; index < selected.length - 1; index += 1) {
+    const gap = (selected[index + 1] ?? 0) - (selected[index] ?? 0);
+    if (gap > maxGap) {
+      maxGap = gap;
+      gapIndex = index;
+    }
+  }
+  if (maxGap >= 1.2) {
+    return ((selected[gapIndex] ?? 0) + (selected[gapIndex + 1] ?? 0)) / 2;
+  }
+  return percentile(selected, 0.38);
+}
+
+function bridgeDropMask(mask: boolean[], maxGapBars: number): boolean[] {
+  const bridged = [...mask];
+  let index = 0;
+  while (index < bridged.length) {
+    if (!bridged[index]) {
+      index += 1;
+      continue;
+    }
+    let end = index;
+    while (end < bridged.length && bridged[end]) {
+      end += 1;
+    }
+    let cursor = end;
+    while (cursor < bridged.length) {
+      let nextRun = cursor;
+      while (nextRun < bridged.length && !bridged[nextRun]) {
+        nextRun += 1;
+      }
+      const gap = nextRun - end;
+      if (gap > maxGapBars) {
+        break;
+      }
+      let runEnd = nextRun;
+      while (runEnd < bridged.length && bridged[runEnd]) {
+        runEnd += 1;
+      }
+      for (let fill = end; fill < runEnd; fill += 1) {
+        bridged[fill] = true;
+      }
+      end = runEnd;
+      cursor = runEnd;
+    }
+    index = end;
+  }
+  return bridged;
+}
+
+function dropGroupsFromMask(
+  mask: boolean[],
+): Array<{ start: number; end: number }> {
+  const groups: Array<{ start: number; end: number }> = [];
+  let runStart: number | null = null;
+  for (let index = 0; index < mask.length; index += 1) {
+    if (mask[index]) {
+      if (runStart === null) {
+        runStart = index;
+      }
+    } else if (runStart !== null) {
+      groups.push({ start: runStart, end: index - 1 });
+      runStart = null;
+    }
+  }
+  if (runStart !== null) {
+    groups.push({ start: runStart, end: mask.length - 1 });
+  }
+  return groups.filter((group) => group.end - group.start + 1 >= 4);
+}
+
+function lowMidContrast(bars: BarFeatures[], index: number, window = 2): number {
+  if (index - window < 0 || index + window > bars.length) {
+    return 0;
+  }
+  let beforeSum = 0;
+  let afterSum = 0;
+  for (let cursor = index - window; cursor < index; cursor += 1) {
+    beforeSum += bars[cursor]?.lowMid ?? 0;
+  }
+  for (let cursor = index; cursor < index + window; cursor += 1) {
+    afterSum += bars[cursor]?.lowMid ?? 0;
+  }
+  return afterSum / window - beforeSum / window;
+}
+
+function findTensionBreakBar(
+  bars: BarFeatures[],
+  dropBarIndex: number,
+  lowRef: number,
+): number {
+  let breakBar = dropBarIndex;
+  const quietLow = lowRef * 0.22;
+  for (
+    let index = Math.min(dropBarIndex - 1, bars.length - 1);
+    index >= Math.max(0, dropBarIndex - 4);
+    index -= 1
+  ) {
+    if ((bars[index]?.low ?? 0) < quietLow) {
+      breakBar = index;
+    }
+  }
+  while (breakBar - 1 >= 0 && (bars[breakBar - 1]?.low ?? 0) < quietLow) {
+    breakBar -= 1;
+  }
+  return breakBar;
+}
+
+export function beatLowEnvelope(
+  beats: number[],
+  features: FrameFeatures,
+): number[] {
+  return beats.map((beat) => {
+    let sum = 0;
+    let count = 0;
+    for (let index = 0; index < features.times.length; index += 1) {
+      const time = features.times[index] ?? 0;
+      if (time >= beat - 0.05 && time <= beat + 0.08) {
+        sum += features.lowFrequencyEnergy[index] ?? 0;
+        count += 1;
+      }
+    }
+    return count > 0 ? sum / count : 0;
+  });
+}
+
+export function detectDropRanges(
+  bars: BarFeatures[],
+  context?: {
+    durationSeconds: number;
+    beats?: number[];
+    bassOn?: boolean[];
+  },
+): TimeRange[] {
   if (bars.length < 4) {
     return [];
   }
 
-  const energyHigh = percentile(
-    bars.map((bar) => bar.rms),
-    0.72,
-  );
-  const lowHigh = percentile(
-    bars.map((bar) => bar.low),
-    0.62,
-  );
-  const onsetHigh = percentile(
-    bars.map((bar) => bar.onset),
-    0.55,
-  );
-  const bodyEnergy = percentile(
-    bars.map((bar) => bar.rms),
-    0.5,
-  );
+  const durationSeconds =
+    context?.durationSeconds ?? bars.at(-1)?.endSeconds ?? 0;
+  const musicMask = musicBarMask(bars, durationSeconds);
+  const musicBars = bars.filter((_, index) => musicMask[index]);
+  if (musicBars.length < 4) {
+    return [];
+  }
 
-  const mask = bars.map((bar, index) => {
-    const previous = bars[Math.max(0, index - 2)];
-    const jumped =
-      bar.rms >= (previous?.rms ?? 0) + 0.08 ||
-      bar.low >= (previous?.low ?? 0) + 0.1;
-    const driving =
-      bar.rms >= Math.max(energyHigh * 0.9, bodyEnergy + 0.08) &&
-      bar.low >= lowHigh * 0.88 &&
-      (bar.onset >= onsetHigh * 0.55 || bar.flux >= 0.32);
-    return (
-      driving ||
-      (jumped && bar.rms >= energyHigh * 0.9 && bar.low >= lowHigh * 0.88)
+  const loudRef = percentile(
+    musicBars.map((bar) => bar.rmsDb),
+    0.95,
+  );
+  const lowRef = percentile(
+    musicBars.map((bar) => bar.low),
+    0.9,
+  );
+  const crestValues = bars.map((bar) => crestDb(bar));
+  const loudMask = bars.map(
+    (bar, index) => musicMask[index] && bar.rmsDb > loudRef - 8,
+  );
+  const crestThr = crestThresholdFromLoudBars(crestValues, loudMask);
+
+  let dropMask = bars.map(
+    (bar, index) =>
+      musicMask[index] &&
+      crestValues[index] < crestThr &&
+      bar.rmsDb > loudRef - 1.6 &&
+      bar.low > lowRef * 0.68 &&
+      bar.low + bar.lowMid * 0.35 > lowRef * 0.72,
+  );
+  dropMask = bridgeDropMask(dropMask, 2);
+
+  let groups = dropGroupsFromMask(dropMask);
+  if (groups.length === 0) {
+    const fallbackMask = bars.map(
+      (bar, index) =>
+        musicMask[index] &&
+        bar.rmsDb >= loudRef - 3 &&
+        bar.low >= lowRef * 0.45 &&
+        crestValues[index] <= crestThr + 2,
     );
-  });
+    groups = dropGroupsFromMask(bridgeDropMask(fallbackMask, 1));
+  }
 
-  for (let index = 1; index < mask.length - 1; index += 1) {
-    if (
-      !mask[index] &&
-      mask[index - 1] &&
-      (mask[index + 1] || mask[index + 2])
-    ) {
-      mask[index] = true;
+  const ranges: TimeRange[] = [];
+  for (const group of groups) {
+    const first = bars[group.start];
+    const last = bars[group.end];
+    if (!first || !last) {
+      continue;
     }
-  }
-  for (let index = 1; index < mask.length - 2; index += 1) {
-    if (
-      !mask[index] &&
-      !mask[index + 1] &&
-      mask[index - 1] &&
-      mask[index + 2]
-    ) {
-      mask[index] = true;
-      mask[index + 1] = true;
+    let startSeconds = first.startSeconds;
+    if (context?.beats && context.bassOn) {
+      const beatStartIndex = group.start * 4;
+      for (
+        let beatIndex = beatStartIndex;
+        beatIndex < Math.min(beatStartIndex + 4, context.bassOn.length);
+        beatIndex += 1
+      ) {
+        if (context.bassOn[beatIndex]) {
+          startSeconds = context.beats[beatIndex] ?? startSeconds;
+          break;
+        }
+      }
     }
+    ranges.push({
+      startSeconds,
+      endSeconds: last.endSeconds,
+    });
   }
 
-  const ranges = extendDropRanges(
-    bars,
-    mergeNearbyRanges(mergeBarRuns(bars, mask, 2), 2.8),
-  );
-  if (ranges.length > 0) {
-    return ranges;
-  }
-
-  const loud = percentile(
-    bars.map((bar) => bar.rmsDb),
-    0.88,
-  );
-  const fallback = bars.map(
-    (bar) =>
-      bar.rmsDb >= loud - 1.8 &&
-      bar.low >=
-        percentile(
-          bars.map((entry) => entry.low),
-          0.5,
-        ),
-  );
   return extendDropRanges(
     bars,
-    mergeNearbyRanges(mergeBarRuns(bars, fallback, 2), 2.8),
+    mergeNearbyRanges(ranges, 1.6),
   );
+}
+
+export function detectBassDips(input: {
+  beats: number[];
+  beatLow: number[];
+  beatPeriod: number;
+  musicEndSeconds: number;
+  dropRanges: TimeRange[];
+}): BassDip[] {
+  const dips: BassDip[] = [];
+  if (input.beats.length < 8 || input.beatLow.length !== input.beats.length) {
+    return dips;
+  }
+
+  const active = input.beatLow.filter(
+    (_, index) => (input.beats[index] ?? 0) < input.musicEndSeconds,
+  );
+  if (active.length < 8) {
+    return dips;
+  }
+  const dropRanges = input.dropRanges.map((range) => ({
+    startBeat: input.beats.findIndex(
+      (beat) => beat >= range.startSeconds - 0.02,
+    ),
+    endBeat: input.beats.findIndex(
+      (beat) => beat >= range.endSeconds - 0.02,
+    ),
+  }));
+
+  const inDrop = (beatIndex: number): boolean =>
+    dropRanges.some(
+      (range) =>
+        range.startBeat >= 0 &&
+        range.endBeat >= 0 &&
+        beatIndex >= range.startBeat &&
+        beatIndex < range.endBeat,
+    );
+
+  for (let index = 4; index < input.beats.length - 4; index += 1) {
+    const beatTime = input.beats[index] ?? 0;
+    if (beatTime >= input.musicEndSeconds) {
+      break;
+    }
+    const previous = median(input.beatLow.slice(index - 4, index));
+    const current = input.beatLow[index] ?? 0;
+    if (current >= previous * 0.2 || previous <= 1e-9) {
+      continue;
+    }
+    let end = index;
+    while (
+      end < input.beats.length - 1 &&
+      (input.beatLow[end] ?? 0) < previous * 0.32
+    ) {
+      end += 1;
+    }
+    if (end - index > 6) {
+      index = end;
+      continue;
+    }
+    const future = median(input.beatLow.slice(end, Math.min(end + 3, input.beats.length)));
+    const duration =
+      (input.beats[end] ?? beatTime) - (input.beats[index] ?? beatTime);
+    if (duration < 0.08) {
+      continue;
+    }
+    if (inDrop(index) && future >= previous * 0.72) {
+      dips.push({
+        startSeconds: beatTime,
+        endSeconds: input.beats[end] ?? beatTime,
+        kind: "in-drop-cut",
+      });
+    } else if (!inDrop(index) && future >= previous * 2) {
+      dips.push({
+        startSeconds: beatTime,
+        endSeconds: input.beats[end] ?? beatTime,
+        kind: "pre-drop",
+      });
+    }
+    index = Math.max(end, index);
+  }
+
+  return dips;
+}
+
+function median(values: number[]): number {
+  if (values.length === 0) {
+    return 0;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }
 
 function extendDropRanges(
@@ -389,12 +600,30 @@ function mergeNearbyRanges(
 export function detectBuildupRanges(
   bars: BarFeatures[],
   drops: TimeRange[],
+  durationSeconds?: number,
 ): TimeRange[] {
+  if (bars.length < 4 || drops.length === 0) {
+    return [];
+  }
+
+  const musicMask = musicBarMask(
+    bars,
+    durationSeconds ?? bars.at(-1)?.endSeconds ?? 0,
+  );
+  const lowRef = percentile(
+    bars.filter((_, index) => musicMask[index]).map((bar) => bar.low),
+    0.9,
+  );
   const ranges: TimeRange[] = [];
 
   drops.forEach((drop, dropIndex) => {
-    const previousEnd =
-      dropIndex === 0 ? 0 : (drops[dropIndex - 1]?.endSeconds ?? 0);
+    const previousDropEndBar =
+      dropIndex === 0
+        ? -1
+        : bars.findIndex(
+            (bar) =>
+              bar.endSeconds >= (drops[dropIndex - 1]?.endSeconds ?? 0) - 0.05,
+          );
     const dropBarIndex = bars.findIndex(
       (bar) => bar.startSeconds >= drop.startSeconds - 0.05,
     );
@@ -402,32 +631,50 @@ export function detectBuildupRanges(
       return;
     }
 
-    const searchFrom = Math.max(1, dropBarIndex - 16);
-    const dropRms = bars[dropBarIndex]?.rms ?? 1;
-    let startIndex = Math.max(searchFrom, dropBarIndex - 8);
-    for (let index = dropBarIndex - 1; index >= searchFrom; index -= 1) {
+    const tensionBreak = findTensionBreakBar(bars, dropBarIndex, lowRef);
+    const previousEndSeconds =
+      dropIndex === 0
+        ? 0
+        : (drops[dropIndex - 1]?.endSeconds ?? 0);
+    const searchLow = Math.max(
+      previousDropEndBar + 2,
+      dropBarIndex - 12,
+      1,
+    );
+    const searchHigh = tensionBreak < dropBarIndex ? tensionBreak : dropBarIndex;
+
+    let bestIndex = Math.max(searchLow, dropBarIndex - 8);
+    let found = false;
+    for (let index = searchLow; index < searchHigh; index += 1) {
       const bar = bars[index];
-      const next = bars[index + 1];
-      if (!bar || bar.startSeconds < previousEnd + 0.4) {
-        break;
+      if (!bar || bar.startSeconds < previousEndSeconds + 0.4) {
+        continue;
       }
-      const risingTowardDrop =
-        (next?.rms ?? bar.rms) >= bar.rms - 0.01 &&
-        bar.rms < dropRms * 0.94 &&
-        (bar.high >= 0.22 || bar.slope > 0.015 || bar.flux >= 0.28);
-      if (risingTowardDrop) {
-        startIndex = index;
-      } else if (dropBarIndex - index >= 4) {
+      const contrast = lowMidContrast(bars, index, 2);
+      if (contrast < -0.035 && dropBarIndex - index >= 6) {
+        bestIndex = index;
+        found = true;
         break;
       }
     }
+    if (!found) {
+      let bestContrast = Infinity;
+      for (let index = searchLow; index < searchHigh; index += 1) {
+        const contrast = lowMidContrast(bars, index, 2);
+        if (contrast < bestContrast) {
+          bestContrast = contrast;
+          bestIndex = index;
+        }
+      }
+    }
+    bestIndex = Math.min(bestIndex, Math.max(searchLow, dropBarIndex - 2));
 
     const startSeconds = Math.max(
-      previousEnd,
-      bars[startIndex]?.startSeconds ?? drop.startSeconds,
+      previousEndSeconds,
+      bars[bestIndex]?.startSeconds ?? drop.startSeconds,
     );
     const length = drop.startSeconds - startSeconds;
-    if (length >= 3.5 && length <= 28) {
+    if (length >= 2.8 && length <= 32) {
       ranges.push({ startSeconds, endSeconds: drop.startSeconds });
     }
   });

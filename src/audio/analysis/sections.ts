@@ -12,6 +12,7 @@ import type {
   SoundEvent,
   VocalRegion,
 } from "@/audio/types";
+import { assembleSongSections } from "@/audio/analysis/structure";
 import { createId } from "@/core/ids";
 
 function clamp01(value: number): number {
@@ -401,6 +402,26 @@ export function detectSongSections(input: {
   silenceStart?: number | null;
   bars?: BarFeatures[];
 }): SongSection[] {
+  if (
+    (input.bars?.length ?? 0) > 4 &&
+    (input.dropRanges?.length ?? 0) > 0
+  ) {
+    const assembled = assembleSongSections({
+      durationSeconds: input.durationSeconds,
+      bars: input.bars ?? [],
+      dropRanges: input.dropRanges ?? [],
+      buildupRanges: input.buildupRanges ?? [],
+      vocalRegions: input.vocalRegions,
+      silenceStart: input.silenceStart ?? null,
+    });
+    if (assembled.length > 0) {
+      return enforceIntroOutro(
+        mergeAdjacentSections(assembled),
+        input.durationSeconds,
+        input.bars ?? [],
+      );
+    }
+  }
   return detectFormSections({
     durationSeconds: input.durationSeconds,
     rmsEnergy: input.rmsEnergy,
@@ -506,7 +527,7 @@ export function analysisNotes(
   analysis: Pick<AudioAnalysis, "engine">,
 ): string[] {
   const notes = [
-    "Sections follow bar-level energy, kick density, vocal occupancy, build-ups, and drops. Every song is labeled with an intro and an outro.",
+    "Sections follow bar-level loudness, crest factor, low-end energy, vocal occupancy, build-ups, and drops. Every song is labeled with an intro and an outro.",
     "Kick, snare, hi-hat, bass, synth, riser, and impact events come from band-limited onset DSP, not a drum classifier model.",
   ];
   if (analysis.engine.vocals === "silero-vad") {

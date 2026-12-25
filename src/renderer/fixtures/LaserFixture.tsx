@@ -299,6 +299,14 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
 
   return (
     <group>
+      <mesh position={[0, -0.12, 0]}>
+        <boxGeometry args={[0.14, 0.08, 0.18]} />
+        <meshStandardMaterial color="#1c222a" metalness={0.8} roughness={0.28} />
+      </mesh>
+      <mesh position={[0, -0.06, 0.02]} rotation={[0.35, 0, 0]}>
+        <boxGeometry args={[0.1, 0.04, 0.12]} />
+        <meshStandardMaterial color="#5a626c" metalness={0.88} roughness={0.22} />
+      </mesh>
       <mesh>
         <boxGeometry args={[0.42, 0.22, 0.34]} />
         <meshStandardMaterial color="#10141a" metalness={0.7} roughness={0.3} />
@@ -309,6 +317,16 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
           color="#2a313a"
           metalness={0.6}
           roughness={0.32}
+        />
+      </mesh>
+      <mesh position={[0, 0.02, 0.19]}>
+        <boxGeometry args={[0.12, 0.1, 0.012]} />
+        <meshStandardMaterial
+          color="#06080c"
+          metalness={0.4}
+          roughness={0.2}
+          transparent
+          opacity={0.92}
         />
       </mesh>
       <group ref={panRef} rotation={[0, degreesToRadians(initial.pan), 0]}>

@@ -263,6 +263,11 @@ export function heuristicVocalProbabilities(
     const low = lowRaw / lowPeak;
     const high = (features.highFrequencyEnergy[index] ?? 0) / highPeak;
     const vocalRatio = midRaw / Math.max(midRaw + lowRaw, 1e-9);
+    const crest = features.rms[index] ?? 1e-9;
+    const peakEstimate = (features.spectralEnergy[index] ?? 0) * 0.25 + crest;
+    const crestFactor = peakEstimate / Math.max(crest, 1e-9);
+    const dropGroovePenalty =
+      low > 0.58 && crestFactor < 4.2 && vocalRatio < 0.62 ? 0.08 : 1;
     const airPenalty = high > 0.86 ? 0.55 : 1;
     const bassPenalty = low > 0.62 ? 0.28 : 1;
     const flux = features.spectralFlux[index] ?? 0;
@@ -276,7 +281,8 @@ export function heuristicVocalProbabilities(
           Math.max(mid * 0.72, vocalRatio * 0.9) *
             bassPenalty *
             airPenalty *
-            fluxPenalty,
+            fluxPenalty *
+            dropGroovePenalty,
         ),
       ),
     };

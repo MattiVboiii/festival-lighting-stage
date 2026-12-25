@@ -28,6 +28,7 @@ const SECTION_KINDS: SongSectionKind[] = [
   "verse",
   "build-up",
   "break",
+  "groove",
   "fake-drop",
   "drop",
   "melodic",

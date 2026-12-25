@@ -81,6 +81,28 @@ export function MovingHeadFixture({
 
   return (
     <group>
+      <mesh position={[0, 0.04, -0.08]} rotation={[0.18, 0, 0]}>
+        <boxGeometry args={[0.36, 0.05, 0.22]} />
+        <meshStandardMaterial {...housing} />
+      </mesh>
+      <mesh position={[0, 0.06, -0.2]}>
+        <boxGeometry args={[0.28, 0.14, 0.02]} />
+        <meshStandardMaterial
+          color="#0a0c10"
+          metalness={0.35}
+          roughness={0.55}
+        />
+      </mesh>
+      {[-0.11, 0.11].map((x) => (
+        <mesh key={x} position={[x, 0.055, -0.205]}>
+          <boxGeometry args={[0.045, 0.04, 0.012]} />
+          <meshStandardMaterial
+            color="#2a3544"
+            emissive="#1a2838"
+            emissiveIntensity={0.25}
+          />
+        </mesh>
+      ))}
       <mesh position={[0, 0.2, 0]}>
         <boxGeometry args={[0.08, 0.18, 0.05]} />
         <meshStandardMaterial {...yokeMetal} />

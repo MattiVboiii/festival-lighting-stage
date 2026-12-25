@@ -14,10 +14,9 @@ import {
   ids,
   makeEffect,
   sectionColors,
-  SHOW_PALETTES,
 } from "@/lighting/show/factory";
+import { inferShowGenre, paletteForGenre } from "@/lighting/show/genre";
 import { phaseForLook, type PositionLook } from "@/lighting/show/positions";
-import { pickIndex } from "@/lighting/show/rng";
 import type {
   LightingEffect,
   ShowGenerationSettings,
@@ -83,19 +82,11 @@ function washLookFor(kind: SongSection["kind"]): PositionLook {
 }
 
 function chooseLook(
-  rng: () => number,
   kind: SongSection["kind"],
   lookIndex: number,
 ): PositionLook {
   const looks = looksFor(kind);
-  if (kind === "intro" || kind === "outro" || kind === "build-up") {
-    return looks[lookIndex % looks.length] ?? looks[0] ?? "aerial";
-  }
-  return (
-    looks[(lookIndex + pickIndex(rng, looks.length)) % looks.length] ??
-    looks[0] ??
-    "fan"
-  );
+  return looks[lookIndex % looks.length] ?? looks[0] ?? "fan";
 }
 
 export function programSectionLooks(
@@ -118,10 +109,19 @@ export function programSectionLooks(
     analysis.dynamicIntensity.values.length > 0
       ? analysis.dynamicIntensity
       : analysis.rmsEnergy;
-  const palette =
-    SHOW_PALETTES[pickIndex(rng, SHOW_PALETTES.length)] ??
-    SHOW_PALETTES[0] ??
-    [];
+  const showGenre = inferShowGenre(analysis);
+  const dropIndex = analysis.sections
+    .filter((entry) => entry.kind === "drop")
+    .findIndex(
+      (entry) =>
+        section.startSeconds >= entry.startSeconds - 0.05 &&
+        section.startSeconds < entry.endSeconds,
+    );
+  const palette = paletteForGenre(
+    showGenre,
+    Math.floor(settings.seed + dropIndex * 11 + section.startSeconds),
+  );
+  const paletteColors = sectionColors(palette);
   const phrases = phrasesForSection(
     section,
     beatTimes,
@@ -191,7 +191,7 @@ export function programSectionLooks(
               : 0.9
         : POSITION_FADE_SECONDS;
     const overlap = look.index === looks.length - 1 ? 0 : POSITION_FADE_SECONDS;
-    const moverLook = chooseLook(rng, section.kind, look.index);
+    const moverLook = chooseLook(section.kind, look.index);
     const washLook = washLookFor(section.kind);
     const colors = sectionColors(palette);
     const energy = averageShowCurve(
@@ -348,23 +348,7 @@ export function programSectionLooks(
       return;
     }
 
-    if (section.kind === "break" || section.kind === "melodic") {
-      push(
-        makeEffect(
-          rng,
-          "wash",
-          start,
-          length,
-          washes,
-          groupIds(assignments, ["wash"]),
-          settings,
-          {
-            intensity,
-            color: colors.color,
-            secondaryColor: colors.secondary,
-          },
-        ),
-      );
+    if (section.kind === "groove") {
       push(
         makeEffect(
           rng,
@@ -375,8 +359,25 @@ export function programSectionLooks(
           groupIds(assignments, ["led-bars"]),
           settings,
           {
-            intensity: intensity * 0.92,
+            intensity: intensity * 0.88,
             speed: cyclesPerSecond(bpm, 4),
+            color: colors.color,
+            secondaryColor: colors.secondary,
+          },
+        ),
+      );
+      push(
+        makeEffect(
+          rng,
+          "sweep",
+          start,
+          length,
+          movers,
+          groupIds(assignments, ["rear-beams", "front-moving-heads"]),
+          settings,
+          {
+            intensity: intensity * 0.82,
+            speed: cyclesPerSecond(bpm, 8),
             color: colors.color,
             secondaryColor: colors.secondary,
           },
@@ -385,11 +386,76 @@ export function programSectionLooks(
       return;
     }
 
-    if (section.kind === "build-up") {
+    if (
+      section.kind === "break" ||
+      section.kind === "melodic" ||
+      section.kind === "verse"
+    ) {
       push(
         makeEffect(
           rng,
-          "sweep",
+          "wash",
+          start,
+          length,
+          washes,
+          groupIds(assignments, ["wash"]),
+          settings,
+          {
+            intensity: intensity * 0.82,
+            speed: cyclesPerSecond(bpm, 16),
+            color: colors.color,
+            secondaryColor: colors.secondary,
+          },
+        ),
+      );
+      push(
+        makeEffect(
+          rng,
+          "position",
+          start,
+          length,
+          movers,
+          groupIds(assignments, [...MOVER_ROLES]),
+          settings,
+          {
+            name: "position audience",
+            intensity: intensity * 0.62,
+            phase: phaseForLook("audience"),
+            color: colors.secondary,
+            secondaryColor: colors.color,
+            fadeInSeconds: 1.4,
+            fadeOutSeconds: 1.4,
+          },
+        ),
+      );
+      if (phrase.index % 2 === 0) {
+        push(
+          makeEffect(
+            rng,
+            "color-chase",
+            start,
+            length,
+            bars,
+            groupIds(assignments, ["led-bars"]),
+            settings,
+            {
+              intensity: intensity * 0.55,
+              speed: cyclesPerSecond(bpm, 8),
+              color: colors.color,
+              secondaryColor: colors.secondary,
+            },
+          ),
+        );
+      }
+      return;
+    }
+
+    if (section.kind === "build-up") {
+      const sweepSpeed = cyclesPerSecond(bpm, Math.max(8, 16 - rise * 8));
+      push(
+        makeEffect(
+          rng,
+          rise >= 0.55 ? "alternating" : "sweep",
           start,
           length,
           movers,
@@ -397,7 +463,7 @@ export function programSectionLooks(
           settings,
           {
             intensity,
-            speed: cyclesPerSecond(bpm, Math.max(4, 8 - rise * 4)),
+            speed: sweepSpeed,
             color: colors.color,
             secondaryColor: colors.secondary,
             fadeInSeconds: 0.1,
@@ -456,19 +522,42 @@ export function programSectionLooks(
           },
         ),
       );
-      if (rise >= 0.35) {
+      if (rise >= 0.5) {
+        const tensionStart = Math.max(
+          start,
+          section.startSeconds +
+            (section.endSeconds - section.startSeconds) * 0.55,
+        );
+        const tensionLength = Math.max(0.05, section.endSeconds - tensionStart);
         push(
           makeEffect(
             rng,
             "strobe-burst",
-            start,
-            length,
+            tensionStart,
+            tensionLength,
             strobes,
             groupIds(assignments, ["strobes"]),
             settings,
             {
-              intensity: 0.42 + rise * 0.5,
-              speed: cyclesPerSecond(bpm, 0.25) * (1 + rise),
+              intensity: 0.38 + rise * 0.55,
+              speed: cyclesPerSecond(bpm, 0.5) * (1 + rise * 1.5),
+            },
+          ),
+        );
+        push(
+          makeEffect(
+            rng,
+            "tilt-wave",
+            tensionStart,
+            tensionLength,
+            movers,
+            groupIds(assignments, ["front-moving-heads"]),
+            settings,
+            {
+              intensity: clamp01(0.55 + rise * 0.45),
+              speed: cyclesPerSecond(bpm, 8),
+              color: colors.color,
+              secondaryColor: colors.secondary,
             },
           ),
         );
@@ -477,8 +566,8 @@ export function programSectionLooks(
     }
 
     if (section.kind === "drop") {
-      const moveTypes = ["circle", "sweep", "wave", "circle"] as const;
-      const moveType = moveTypes[phrase.index % moveTypes.length] ?? "circle";
+      const ballyhoo = phrase.index % 2 === 1;
+      const moveType = ballyhoo ? "sweep" : "circle";
       push(
         makeEffect(
           rng,
@@ -490,14 +579,33 @@ export function programSectionLooks(
           settings,
           {
             intensity: 1,
-            speed: cyclesPerSecond(bpm, moveType === "sweep" ? 4 : 2),
+            speed: cyclesPerSecond(bpm, ballyhoo ? 4 : 2),
             color: colors.color,
             secondaryColor: colors.secondary,
-            fadeInSeconds: 0.08,
-            fadeOutSeconds: 0.1,
+            fadeInSeconds: 0.05,
+            fadeOutSeconds: 0.08,
           },
         ),
       );
+      if (phrase.index % 4 === 3) {
+        push(
+          makeEffect(
+            rng,
+            "alternating",
+            start,
+            Math.min(length, 0.5),
+            movers,
+            groupIds(assignments, ["rear-beams", "front-moving-heads"]),
+            settings,
+            {
+              intensity: 1,
+              speed: cyclesPerSecond(bpm, 16),
+              color: colors.secondary,
+              secondaryColor: colors.color,
+            },
+          ),
+        );
+      }
       push(
         makeEffect(
           rng,
@@ -575,8 +683,8 @@ export function programSectionLooks(
       makeEffect(
         rng,
         "blackout",
-        Math.max(section.startSeconds, section.endSeconds - 0.16),
-        0.16,
+        Math.max(section.startSeconds, section.endSeconds - 0.22),
+        0.22,
         [...movers, ...washes, ...bars, ...blinders, ...strobes],
         [],
         settings,
@@ -584,6 +692,42 @@ export function programSectionLooks(
           intensity: 1,
           fadeInSeconds: 0.01,
           fadeOutSeconds: 0.01,
+        },
+      ),
+    );
+  }
+
+  if (section.kind === "drop") {
+    push(
+      makeEffect(
+        rng,
+        "blinder-hit",
+        section.startSeconds,
+        0.28,
+        blinders,
+        groupIds(assignments, ["blinders"]),
+        settings,
+        {
+          intensity: 1,
+          fadeInSeconds: 0.01,
+          fadeOutSeconds: 0.14,
+          color: paletteColors.color,
+        },
+      ),
+    );
+    push(
+      makeEffect(
+        rng,
+        "impact",
+        section.startSeconds,
+        0.42,
+        movers,
+        groupIds(assignments, ["rear-beams", "blinders"]),
+        settings,
+        {
+          intensity: 1,
+          color: paletteColors.color,
+          secondaryColor: paletteColors.secondary,
         },
       ),
     );

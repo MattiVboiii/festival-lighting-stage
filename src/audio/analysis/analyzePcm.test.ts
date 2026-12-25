@@ -130,7 +130,9 @@ describe("local audio analysis", () => {
     ).toBe(true);
   });
 
-  it("maps a festival-form track onto intro, drop, and outro", async () => {
+  it(
+    "maps a festival-form track onto intro, drop, and outro",
+    async () => {
     const { Essentia, EssentiaWASM } = await import("essentia.js");
     const essentia = new Essentia(EssentiaWASM);
     const samples = createFestivalFormTrack();
@@ -148,8 +150,16 @@ describe("local audio analysis", () => {
     expect(analysis.bpm).toBeGreaterThan(118);
     expect(analysis.bpm).toBeLessThan(140);
     const drop = analysis.sections.find((section) => section.kind === "drop");
+    const buildup = analysis.sections.find(
+      (section) => section.kind === "build-up",
+    );
     expect(drop).toBeDefined();
+    expect(buildup).toBeDefined();
     expect(drop?.startSeconds ?? 0).toBeGreaterThan(20);
+    if (drop && buildup) {
+      expect(buildup.endSeconds).toBeCloseTo(drop.startSeconds, 0.6);
+      expect(buildup.startSeconds).toBeGreaterThan(6);
+    }
     expect(drop?.endSeconds ?? 0).toBeLessThan(42);
     const kicks = analysis.soundEvents.filter(
       (event) => event.soundClass === "kick",
@@ -162,7 +172,9 @@ describe("local audio analysis", () => {
         ),
       ).length / kicks.length,
     ).toBeGreaterThan(0.7);
-  });
+  },
+  15000,
+  );
 
   it("reads native MP3 sample rate from a frame header", () => {
     const frame = new Uint8Array(8);

@@ -111,5 +111,5 @@ export const DEFAULT_SHOW_SETTINGS: ShowGenerationSettings = {
   intensity: 1,
   movementScale: 1,
   strobeAmount: 0.7,
-  colorVariance: 0.65,
+  colorVariance: 0.12,
 };
