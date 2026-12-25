@@ -149,35 +149,8 @@ export function cyclesPerSecond(bpm: number, beatsPerCycle: number): number {
   return safeBpm / 60 / Math.max(0.25, beatsPerCycle);
 }
 
-export function phraseBeatCount(kind: SongSection["kind"]): number {
-  switch (kind) {
-    case "drop":
-    case "fake-drop":
-    case "build-up":
-      return 8;
-    case "verse":
-    case "unknown":
-      return 16;
-    default:
-      return 16;
-  }
-}
-
-export function lookBeatCount(kind: SongSection["kind"]): number {
-  switch (kind) {
-    case "intro":
-    case "outro":
-    case "build-up":
-      return 32;
-    case "drop":
-    case "verse":
-    case "break":
-    case "melodic":
-    case "unknown":
-      return 16;
-    default:
-      return 16;
-  }
+export function phraseBeatCount(): number {
+  return 8;
 }
 
 export function sectionFeelForKind(
@@ -185,12 +158,12 @@ export function sectionFeelForKind(
 ): Omit<ShowSectionFeel, "startSeconds" | "endSeconds"> {
   switch (kind) {
     case "intro":
-      return { kind, pulseAmount: 0.32, energyFollow: 0.42 };
+      return { kind, pulseAmount: 0.5, energyFollow: 0.48 };
     case "outro":
-      return { kind, pulseAmount: 0.28, energyFollow: 0.5 };
+      return { kind, pulseAmount: 0.4, energyFollow: 0.52 };
     case "break":
     case "melodic":
-      return { kind, pulseAmount: 0.38, energyFollow: 0.48 };
+      return { kind, pulseAmount: 0.52, energyFollow: 0.5 };
     case "groove":
       return { kind, pulseAmount: 0.62, energyFollow: 0.55 };
     case "verse":

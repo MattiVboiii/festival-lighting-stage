@@ -269,7 +269,7 @@ describe("project serialization", () => {
     if (!restored.ok) {
       return;
     }
-    expect(restored.project.show.generated?.schemaVersion).toBe(6);
+    expect(restored.project.show.generated?.schemaVersion).toBe(9);
     expect(
       restored.project.show.generated?.effects.some(
         (effect) => effect.type === "position",

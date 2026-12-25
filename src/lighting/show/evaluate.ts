@@ -74,7 +74,7 @@ function applyEffect(
   const count = Math.max(1, ordered.length);
   const t = (timeSeconds - effect.startSeconds) * effect.speed;
   const intensity = clamp01(effect.intensity * weight * settings.intensity);
-  const movement = settings.movementScale;
+  const movement = settings.movementScale * clamp01(effect.amplitude ?? 1);
   const beatTimes = show.beatTimes ?? [];
   const beatIndex = lastBeatIndex(beatTimes, timeSeconds);
   const bpm = show.bpm && show.bpm > 0 ? show.bpm : 120;
@@ -107,7 +107,7 @@ function applyEffect(
         t * Math.PI * 2 +
         effect.phase * Math.PI * 2 +
         (index / count) * Math.PI * 2 * effect.direction;
-      const size = 32 * movement;
+      const size = 18 * movement;
       offsetAim(Math.sin(angle) * size, Math.cos(angle) * size * 0.62);
       next.dimmer = Math.max(next.dimmer, intensity);
       next.color = mixColor(next.color, effect.color, 0.7);
@@ -118,8 +118,8 @@ function applyEffect(
         t * Math.PI * 2 + (index / count) * Math.PI * effect.direction,
       );
       offsetAim(
-        travel * 42 * movement,
-        Math.sin(t * Math.PI * 2) * 16 * movement,
+        travel * 24 * movement,
+        Math.sin(t * Math.PI * 2) * 10 * movement,
       );
       next.dimmer = Math.max(next.dimmer, intensity);
       next.color = mixColor(next.color, effect.color, 0.7);
@@ -134,8 +134,8 @@ function applyEffect(
         t * Math.PI * 2 + (index / count) * Math.PI * 2 * effect.direction,
       );
       offsetAim(
-        effect.type === "wave" ? wave * 28 * movement : 0,
-        wave * 20 * movement,
+        effect.type === "wave" ? wave * 16 * movement : 0,
+        wave * 12 * movement,
       );
       next.dimmer = Math.max(next.dimmer, intensity);
       next.color = mixColor(next.color, effect.color, 0.65);
@@ -145,8 +145,7 @@ function applyEffect(
     case "color-chase": {
       const step =
         beatIndex >= 0
-          ? Math.floor(beatIndex / 2) +
-            Math.floor(effect.phase * count) * effect.direction
+          ? beatIndex + Math.floor(effect.phase * count) * effect.direction
           : Math.floor(t + effect.phase * count);
       const active = ((step % count) + count) % count;
       const on = active === index;
@@ -160,7 +159,7 @@ function applyEffect(
     case "alternating": {
       const on =
         beatIndex >= 0
-          ? (Math.floor(beatIndex / 2) + index) % 2 === 0
+          ? (beatIndex + index) % 2 === 0
           : (Math.floor(t) + index) % 2 === 0;
       next.dimmer = on ? Math.max(next.dimmer, intensity) : intensity * 0.08;
       next.color = on ? effect.color : effect.secondaryColor;
@@ -197,7 +196,9 @@ function applyEffect(
     case "impact": {
       const local = timeSeconds - effect.startSeconds;
       const hit = Math.exp(-local * (effect.type === "impact" ? 14 : 6));
-      next.dimmer = Math.max(next.dimmer, intensity * hit);
+      if (state.dimmer > 0.12) {
+        next.dimmer = Math.max(next.dimmer, intensity * hit);
+      }
       if (state.color.r + state.color.g + state.color.b < 0.04) {
         next.color = mixColor(next.color, effect.color, 0.9);
       }

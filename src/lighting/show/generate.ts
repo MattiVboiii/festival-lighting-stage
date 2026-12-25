@@ -1,5 +1,5 @@
 import { detectBassDips } from "@/audio/analysis/bars";
-import { inferShowGenre } from "@/lighting/show/genre";
+import { inferShowGenre, paletteForGenre } from "@/lighting/show/genre";
 import type { AudioAnalysis, SongSection } from "@/audio/types";
 import { createId, nowIso } from "@/core/ids";
 import { rgb } from "@/core/math";
@@ -23,6 +23,60 @@ import {
   type ShowSectionFeel,
 } from "@/lighting/show/types";
 import type { Fixture, FixtureGroup } from "@/lighting/types";
+
+const LOOK_EFFECT_TYPES = new Set([
+  "position",
+  "circle",
+  "sweep",
+  "fan",
+  "wave",
+  "tilt-wave",
+  "chase",
+  "alternating",
+  "color-chase",
+  "wash",
+]);
+
+const GATED_EVENT_TYPES = new Set(["pulse", "impact", "color-chase"]);
+
+function litFixtureIdsAt(
+  lookEffects: LightingEffect[],
+  timeSeconds: number,
+): Set<string> {
+  const lit = new Set<string>();
+  for (const effect of lookEffects) {
+    if (!LOOK_EFFECT_TYPES.has(effect.type)) {
+      continue;
+    }
+    if (
+      timeSeconds < effect.startSeconds ||
+      timeSeconds >= effect.startSeconds + effect.durationSeconds
+    ) {
+      continue;
+    }
+    for (const fixtureId of effect.fixtureIds) {
+      lit.add(fixtureId);
+    }
+  }
+  return lit;
+}
+
+function gateEventEffects(
+  events: LightingEffect[],
+  lookEffects: LightingEffect[],
+): LightingEffect[] {
+  return events.flatMap((event) => {
+    if (!GATED_EVENT_TYPES.has(event.type)) {
+      return [event];
+    }
+    const lit = litFixtureIdsAt(lookEffects, event.startSeconds + 0.01);
+    const fixtureIds = event.fixtureIds.filter((id) => lit.has(id));
+    if (fixtureIds.length === 0) {
+      return [];
+    }
+    return [{ ...event, fixtureIds }];
+  });
+}
 
 function nearBeat(beatTimes: number[], timeSeconds: number): boolean {
   const snapped = nearestBeatTime(
@@ -52,9 +106,16 @@ function eventEffects(
   const effects: LightingEffect[] = [];
   const beams = ids(assignments, ["rear-beams", "lasers"]);
   const spots = ids(assignments, ["front-moving-heads"]);
+  const washes = ids(assignments, ["wash"]);
   const strobes = ids(assignments, ["strobes"]);
   const blinders = ids(assignments, ["blinders"]);
   const bars = ids(assignments, ["led-bars", "led-strips"]);
+  const palette = paletteForGenre(
+    inferShowGenre(analysis),
+    Math.floor(settings.seed + analysis.bpm),
+  );
+  const kickColor = palette[0] ?? rgb(1, 0.85, 0.4);
+  const accentColor = palette[1] ?? rgb(1, 0.55, 0.75);
   const kicks = analysis.soundEvents.filter(
     (event) => event.soundClass === "kick",
   );
@@ -79,7 +140,6 @@ function eventEffects(
   const musicEndSeconds =
     analysis.sections.find((section) => section.kind === "outro")?.startSeconds ??
     analysis.durationSeconds;
-  const showGenre = inferShowGenre(analysis);
   const bassDips = detectBassDips({
     beats: beatTimes,
     beatLow,
@@ -89,49 +149,99 @@ function eventEffects(
   });
   let lastSnarePulse = -1;
 
-  kicks.forEach((kick) => {
+  kicks.forEach((kick, kickIndex) => {
     const section = analysis.sections.find(
       (entry) =>
         kick.timeSeconds >= entry.startSeconds &&
         kick.timeSeconds < entry.endSeconds,
     );
+    const dropHit = section?.kind === "drop" || section?.kind === "fake-drop";
+    const buildupHit = section?.kind === "build-up";
+    const vocalHit =
+      section?.kind === "verse" ||
+      section?.kind === "melodic" ||
+      analysis.vocalRegions.some(
+        (region) =>
+          kick.timeSeconds >= region.startSeconds &&
+          kick.timeSeconds < region.endSeconds,
+      );
     const quiet =
       section?.kind === "break" ||
       section?.kind === "intro" ||
       section?.kind === "outro";
-    const dropHit = section?.kind === "drop" || section?.kind === "fake-drop";
-    const buildupHit = section?.kind === "build-up";
-    if (quiet || section?.kind === "verse" || section?.kind === "melodic") {
-      return;
-    }
     const kickTime = nearestBeatTime(
       beatTimes,
       kick.timeSeconds,
       kick.timeSeconds - 0.08,
       kick.timeSeconds + 0.08,
     );
-    const targets = dropHit ? beams : buildupHit ? beams : bars;
+    const liveTargets = dropHit
+      ? [...beams, ...spots]
+      : buildupHit
+        ? beams
+        : vocalHit
+          ? [...spots, ...bars]
+          : quiet
+            ? [...washes, ...bars]
+            : [...beams, ...bars];
+    const targets = liveTargets.filter(
+      (_, index) => index % 2 === kickIndex % 2,
+    );
+    const roles = dropHit
+      ? (["rear-beams", "front-moving-heads"] as const)
+      : buildupHit
+        ? (["rear-beams"] as const)
+        : vocalHit
+          ? (["front-moving-heads", "led-bars"] as const)
+          : quiet
+            ? (["wash", "led-bars"] as const)
+            : (["rear-beams", "led-bars"] as const);
     const effect = makeEffect(
       rng,
-      dropHit ? "pulse" : "impact",
+      dropHit || buildupHit ? "pulse" : "impact",
       kickTime,
-      dropHit ? 0.1 : 0.16,
+      dropHit ? 0.12 : 0.16,
       targets,
-      groupIds(
-        assignments,
-        dropHit ? ["rear-beams"] : buildupHit ? ["rear-beams"] : ["led-bars"],
-      ),
+      groupIds(assignments, [...roles]),
       settings,
       {
         intensity:
-          (dropHit ? 0.68 : buildupHit ? 0.58 : 0.42) + kick.confidence * 0.22,
-        color: rgb(1, 0.85, 0.4),
+          (dropHit
+            ? 0.82
+            : buildupHit
+              ? 0.64
+              : quiet
+                ? 0.38
+                : vocalHit
+                  ? 0.5
+                  : 0.48) +
+          kick.confidence * 0.22,
+        color: dropHit ? accentColor : kickColor,
         fadeInSeconds: 0.01,
         fadeOutSeconds: 0.1,
       },
     );
     if (effect) {
       effects.push(effect);
+    }
+    if (dropHit && kick.confidence > 0.45) {
+      const blinder = makeEffect(
+        rng,
+        "blinder-hit",
+        kickTime,
+        0.12,
+        blinders,
+        groupIds(assignments, ["blinders"]),
+        settings,
+        {
+          intensity: 0.42 + kick.confidence * 0.28,
+          fadeInSeconds: 0.01,
+          fadeOutSeconds: 0.08,
+        },
+      );
+      if (blinder) {
+        effects.push(blinder);
+      }
     }
   });
 
@@ -141,7 +251,12 @@ function eventEffects(
         snare.timeSeconds >= entry.startSeconds &&
         snare.timeSeconds < entry.endSeconds,
     );
-    if (section?.kind !== "drop" && section?.kind !== "build-up") {
+    if (
+      section?.kind !== "drop" &&
+      section?.kind !== "build-up" &&
+      section?.kind !== "groove" &&
+      section?.kind !== "verse"
+    ) {
       return;
     }
     if (!nearBeat(beatTimes, snare.timeSeconds)) {
@@ -294,13 +409,10 @@ function eventEffects(
         hat.timeSeconds >= entry.startSeconds &&
         hat.timeSeconds < entry.endSeconds,
     );
-    if (
+    const quietHat =
       section?.kind === "intro" ||
       section?.kind === "outro" ||
-      section?.kind === "break"
-    ) {
-      return;
-    }
+      section?.kind === "break";
     const effect = makeEffect(
       rng,
       "pulse",
@@ -310,8 +422,8 @@ function eventEffects(
       groupIds(assignments, ["led-bars"]),
       settings,
       {
-        intensity: 0.28 + hat.confidence * 0.3,
-        color: rgb(0.85, 0.95, 1),
+        intensity: (quietHat ? 0.18 : 0.28) + hat.confidence * 0.3,
+        color: palette[2] ?? rgb(0.85, 0.95, 1),
         fadeInSeconds: 0.01,
         fadeOutSeconds: 0.06,
       },
@@ -321,68 +433,46 @@ function eventEffects(
     }
   });
 
-  const lasers = ids(assignments, ["lasers"]);
-  analysis.sections
-    .filter((section) => section.kind === "drop")
-    .forEach((section, dropIndex) => {
-      if (lasers.length === 0) {
-        return;
-      }
-      const laserStart =
-        section.startSeconds +
-        (section.endSeconds - section.startSeconds) * 0.08;
-      const laserDuration =
-        section.endSeconds - laserStart - (dropIndex === 0 ? 0.4 : 0.2);
-      if (laserDuration < 0.5) {
-        return;
-      }
-      const tunnel = makeEffect(
-        rng,
-        showGenre === "techno" ? "sweep" : "wave",
-        laserStart,
-        laserDuration,
-        lasers,
-        groupIds(assignments, ["lasers"]),
-        settings,
-        {
-          intensity: showGenre === "edm" && dropIndex > 0 ? 0.92 : 1,
-          speed: cyclesPerSecond(
-            analysis.bpm,
-            showGenre === "hardstyle" ? 2 : 4,
-          ),
-          color:
-            showGenre === "techno"
-              ? rgb(0.9, 0.12, 0.28)
-              : rgb(0.35, 0.85, 1),
-          secondaryColor: rgb(0.95, 0.95, 1),
-          fadeInSeconds: dropIndex === 0 ? 0.08 : 0.14,
-          fadeOutSeconds: 0.18,
-        },
-      );
-      if (tunnel) {
-        effects.push(tunnel);
-      }
-    });
-
-  vocals.forEach((region, index) => {
-    if (index % 2 === 1 || region.endSeconds - region.startSeconds < 0.4) {
+  vocals.forEach((region) => {
+    if (region.endSeconds - region.startSeconds < 0.35) {
       return;
     }
-    const effect = makeEffect(
+    const duration = Math.min(0.9, region.endSeconds - region.startSeconds);
+    const spotCue = makeEffect(
       rng,
       "pulse",
       region.startSeconds,
-      Math.min(0.6, region.endSeconds - region.startSeconds),
+      duration,
+      [...spots, ...washes],
+      groupIds(assignments, ["front-moving-heads", "wash"]),
+      settings,
+      {
+        intensity: 0.42 + region.confidence * 0.28,
+        color: accentColor,
+        fadeInSeconds: 0.08,
+        fadeOutSeconds: 0.18,
+      },
+    );
+    const barCue = makeEffect(
+      rng,
+      "color-chase",
+      region.startSeconds,
+      duration,
       bars,
       groupIds(assignments, ["led-bars"]),
       settings,
       {
-        intensity: 0.45,
-        color: rgb(1, 0.55, 0.75),
+        intensity: 0.5 + region.confidence * 0.2,
+        speed: cyclesPerSecond(analysis.bpm, 4),
+        color: accentColor,
+        secondaryColor: kickColor,
       },
     );
-    if (effect) {
-      effects.push(effect);
+    if (spotCue) {
+      effects.push(spotCue);
+    }
+    if (barCue) {
+      effects.push(barCue);
     }
   });
 
@@ -398,18 +488,22 @@ export function generateLightingShow(input: {
   const rng = createSeededRng(input.settings.seed);
   const fixtureGroups = assignShowFixtureGroups(input.fixtures, input.groups);
   const beatTimes = beatTimesFromAnalysis(input.analysis);
-  const effects = [
-    ...input.analysis.sections.flatMap((section) =>
-      programSectionLooks(
-        section,
-        input.analysis,
-        fixtureGroups,
-        rng,
-        input.settings,
-        beatTimes,
-      ),
+  const lookEffects = input.analysis.sections.flatMap((section) =>
+    programSectionLooks(
+      section,
+      input.analysis,
+      fixtureGroups,
+      rng,
+      input.settings,
+      beatTimes,
     ),
-    ...eventEffects(input.analysis, fixtureGroups, rng, input.settings),
+  );
+  const effects = [
+    ...lookEffects,
+    ...gateEventEffects(
+      eventEffects(input.analysis, fixtureGroups, rng, input.settings),
+      lookEffects,
+    ),
   ].sort((a, b) => a.startSeconds - b.startSeconds);
   const sectionFeels: ShowSectionFeel[] = input.analysis.sections.map(
     (section) => ({

@@ -2,7 +2,7 @@ import type { SongSectionKind } from "@/audio/types";
 import type { Rgb } from "@/core/math";
 import type { FixtureType } from "@/lighting/types";
 
-export const SHOW_SCHEMA_VERSION = 6;
+export const SHOW_SCHEMA_VERSION = 9;
 
 export type LightingEffectType =
   | "circle"
@@ -53,6 +53,7 @@ export interface LightingEffect {
   color: Rgb;
   secondaryColor: Rgb;
   phase: number;
+  amplitude: number;
   fixtureIds: string[];
   groupIds: string[];
   fadeInSeconds: number;

@@ -59,6 +59,7 @@ export function makeEffect(
     color: extras.color ?? colors.color,
     secondaryColor: extras.secondaryColor ?? colors.secondary,
     phase: extras.phase ?? rng(),
+    amplitude: extras.amplitude ?? 1,
     fixtureIds,
     groupIds,
     fadeInSeconds: extras.fadeInSeconds ?? 0.08,
@@ -84,9 +85,3 @@ export function groupIds(
     .flatMap((entry) => (entry.groupId ? [entry.groupId] : []));
 }
 
-export function sectionColors(palette: Rgb[]): { color: Rgb; secondary: Rgb } {
-  return {
-    color: palette[0] ?? rgb(1, 1, 1),
-    secondary: palette[1] ?? rgb(1, 0.8, 0.4),
-  };
-}
