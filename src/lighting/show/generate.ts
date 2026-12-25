@@ -1,4 +1,5 @@
 import { detectBassDips } from "@/audio/analysis/bars";
+import { inferShowGenre } from "@/lighting/show/genre";
 import type { AudioAnalysis, SongSection } from "@/audio/types";
 import { createId, nowIso } from "@/core/ids";
 import { rgb } from "@/core/math";
@@ -6,6 +7,7 @@ import type { LightingCue } from "@/core/project/types";
 import { assignShowFixtureGroups } from "@/lighting/show/assignGroups";
 import {
   beatTimesFromAnalysis,
+  cyclesPerSecond,
   nearestBeatTime,
   sampleShowCurve,
   sectionFeelForKind,
@@ -77,6 +79,7 @@ function eventEffects(
   const musicEndSeconds =
     analysis.sections.find((section) => section.kind === "outro")?.startSeconds ??
     analysis.durationSeconds;
+  const showGenre = inferShowGenre(analysis);
   const bassDips = detectBassDips({
     beats: beatTimes,
     beatLow,
@@ -317,6 +320,49 @@ function eventEffects(
       effects.push(effect);
     }
   });
+
+  const lasers = ids(assignments, ["lasers"]);
+  analysis.sections
+    .filter((section) => section.kind === "drop")
+    .forEach((section, dropIndex) => {
+      if (lasers.length === 0) {
+        return;
+      }
+      const laserStart =
+        section.startSeconds +
+        (section.endSeconds - section.startSeconds) * 0.08;
+      const laserDuration =
+        section.endSeconds - laserStart - (dropIndex === 0 ? 0.4 : 0.2);
+      if (laserDuration < 0.5) {
+        return;
+      }
+      const tunnel = makeEffect(
+        rng,
+        showGenre === "techno" ? "sweep" : "wave",
+        laserStart,
+        laserDuration,
+        lasers,
+        groupIds(assignments, ["lasers"]),
+        settings,
+        {
+          intensity: showGenre === "edm" && dropIndex > 0 ? 0.92 : 1,
+          speed: cyclesPerSecond(
+            analysis.bpm,
+            showGenre === "hardstyle" ? 2 : 4,
+          ),
+          color:
+            showGenre === "techno"
+              ? rgb(0.9, 0.12, 0.28)
+              : rgb(0.35, 0.85, 1),
+          secondaryColor: rgb(0.95, 0.95, 1),
+          fadeInSeconds: dropIndex === 0 ? 0.08 : 0.14,
+          fadeOutSeconds: 0.18,
+        },
+      );
+      if (tunnel) {
+        effects.push(tunnel);
+      }
+    });
 
   vocals.forEach((region, index) => {
     if (index % 2 === 1 || region.endSeconds - region.startSeconds < 0.4) {

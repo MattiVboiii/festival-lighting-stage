@@ -19,6 +19,7 @@ import {
   type FrameFeatures,
 } from "@/audio/analysis/features";
 import {
+  detectKickTimes,
   detectTransients,
   estimateRhythmFromFeatures,
   kickAlignedEnvelope,
@@ -26,6 +27,11 @@ import {
   resolveTempo,
 } from "@/audio/analysis/rhythm";
 import { analysisNotes, detectSongSections } from "@/audio/analysis/sections";
+import {
+  dropsAlignedToBuildups,
+  filterMajorDropRanges,
+  suppressVocalsInDrops,
+} from "@/audio/analysis/structure";
 import {
   AUDIO_ANALYSIS_VERSION,
   type AudioAnalysis,
@@ -225,12 +231,15 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
   );
   const beatConfidence = normalizeConfidence(rhythm.bpmConfidence);
   const bpm = rhythm.bpm > 0 ? rhythm.bpm : fallbackRhythm.bpm;
+  const onsetEnvelope = kickAlignedEnvelope(features);
   const grid = refineBeatGrid({
     bpm,
     beats: rhythm.beats,
     durationSeconds,
-    onsetEnvelope: kickAlignedEnvelope(features),
+    onsetEnvelope,
+    phaseEnvelope: features.lowFlux,
     times: features.times,
+    kickTimes: detectKickTimes(features),
   });
   const beats = toBeatEvents(grid.beats, beatConfidence);
   const kickTimes = kicksOnBeatGrid(grid.beats, features);
@@ -252,27 +261,39 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
   );
   const bassDrive = percentile(beatLowActive, 0.9);
   const bassOn = beatLow.map((value) => value > bassDrive * 0.55);
-  const dropRanges = detectDropRanges(bars, {
+  const rawDropRanges = detectDropRanges(bars, {
     durationSeconds,
     beats: grid.beats,
     bassOn,
   });
   const buildupRanges = detectBuildupRanges(
     bars,
-    dropRanges,
+    rawDropRanges,
     durationSeconds,
   );
+  const dropCandidates = filterMajorDropRanges(
+    bars,
+    rawDropRanges,
+    buildupRanges,
+  );
+  let dropRanges = dropsAlignedToBuildups(
+    buildupRanges,
+    dropCandidates.length > 0 ? dropCandidates : rawDropRanges,
+  );
+  if (dropRanges.length === 0) {
+    dropRanges = dropCandidates.length > 0 ? dropCandidates : rawDropRanges;
+  }
   const silenceStart = trailingSilenceStart(bars, durationSeconds);
-  const vocalRegions = rawVocalRegions.filter((region) => {
-    if (silenceStart !== null && region.startSeconds >= silenceStart - 0.05) {
-      return false;
-    }
-    const mid = (region.startSeconds + region.endSeconds) / 2;
-    const inDrop = dropRanges.some(
-      (range) => mid >= range.startSeconds && mid < range.endSeconds,
-    );
-    return !(inDrop && region.endSeconds - region.startSeconds < 1.6);
-  });
+  const vocalRegions = suppressVocalsInDrops(
+    rawVocalRegions.filter((region) => {
+      if (silenceStart !== null && region.startSeconds >= silenceStart - 0.05) {
+        return false;
+      }
+      return true;
+    }),
+    dropRanges,
+    bars,
+  );
   const classified = classifySounds(features).filter(
     (entry) => entry.soundClass !== "kick",
   );

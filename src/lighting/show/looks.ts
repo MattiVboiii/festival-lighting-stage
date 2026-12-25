@@ -14,10 +14,9 @@ import {
   ids,
   makeEffect,
   sectionColors,
-  SHOW_PALETTES,
 } from "@/lighting/show/factory";
+import { inferShowGenre, paletteForGenre } from "@/lighting/show/genre";
 import { phaseForLook, type PositionLook } from "@/lighting/show/positions";
-import { pickIndex } from "@/lighting/show/rng";
 import type {
   LightingEffect,
   ShowGenerationSettings,
@@ -110,10 +109,18 @@ export function programSectionLooks(
     analysis.dynamicIntensity.values.length > 0
       ? analysis.dynamicIntensity
       : analysis.rmsEnergy;
-  const palette =
-    SHOW_PALETTES[pickIndex(rng, SHOW_PALETTES.length)] ??
-    SHOW_PALETTES[0] ??
-    [];
+  const showGenre = inferShowGenre(analysis);
+  const dropIndex = analysis.sections
+    .filter((entry) => entry.kind === "drop")
+    .findIndex(
+      (entry) =>
+        section.startSeconds >= entry.startSeconds - 0.05 &&
+        section.startSeconds < entry.endSeconds,
+    );
+  const palette = paletteForGenre(
+    showGenre,
+    Math.floor(settings.seed + dropIndex * 11 + section.startSeconds),
+  );
   const paletteColors = sectionColors(palette);
   const phrases = phrasesForSection(
     section,
@@ -338,6 +345,44 @@ export function programSectionLooks(
           ),
         );
       }
+      return;
+    }
+
+    if (section.kind === "groove") {
+      push(
+        makeEffect(
+          rng,
+          "color-chase",
+          start,
+          length,
+          bars,
+          groupIds(assignments, ["led-bars"]),
+          settings,
+          {
+            intensity: intensity * 0.88,
+            speed: cyclesPerSecond(bpm, 4),
+            color: colors.color,
+            secondaryColor: colors.secondary,
+          },
+        ),
+      );
+      push(
+        makeEffect(
+          rng,
+          "sweep",
+          start,
+          length,
+          movers,
+          groupIds(assignments, ["rear-beams", "front-moving-heads"]),
+          settings,
+          {
+            intensity: intensity * 0.82,
+            speed: cyclesPerSecond(bpm, 8),
+            color: colors.color,
+            secondaryColor: colors.secondary,
+          },
+        ),
+      );
       return;
     }
 

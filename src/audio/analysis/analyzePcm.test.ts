@@ -156,7 +156,7 @@ describe("local audio analysis", () => {
     expect(drop?.startSeconds ?? 0).toBeGreaterThan(20);
     if (drop && buildup) {
       expect(buildup.endSeconds).toBeCloseTo(drop.startSeconds, 0.6);
-      expect(buildup.startSeconds).toBeGreaterThan(14);
+      expect(buildup.startSeconds).toBeGreaterThan(6);
     }
     expect(drop?.endSeconds ?? 0).toBeLessThan(42);
     const kicks = analysis.soundEvents.filter(

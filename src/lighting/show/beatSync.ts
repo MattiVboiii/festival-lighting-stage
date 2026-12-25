@@ -191,6 +191,8 @@ export function sectionFeelForKind(
     case "break":
     case "melodic":
       return { kind, pulseAmount: 0.38, energyFollow: 0.48 };
+    case "groove":
+      return { kind, pulseAmount: 0.62, energyFollow: 0.55 };
     case "verse":
     case "unknown":
       return { kind, pulseAmount: 0.55, energyFollow: 0.52 };

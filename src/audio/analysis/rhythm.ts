@@ -76,8 +76,8 @@ function autocorrelationTempo(
   envelope: number[],
   hopSeconds: number,
 ): { bpm: number; confidence: number } {
-  const minBpm = 70;
-  const maxBpm = 200;
+  const minBpm = 68;
+  const maxBpm = 220;
   const minLag = Math.max(1, Math.round(60 / maxBpm / hopSeconds));
   const maxLag = Math.max(minLag + 1, Math.round(60 / minBpm / hopSeconds));
   let bestLag = minLag;
@@ -173,24 +173,56 @@ function kickEnvelope(features: FrameFeatures): number[] {
   );
 }
 
+function peakFrameIndex(features: FrameFeatures, timeSeconds: number): number {
+  let index = 0;
+  let best = Infinity;
+  for (let cursor = 0; cursor < features.times.length; cursor += 1) {
+    const distance = Math.abs((features.times[cursor] ?? 0) - timeSeconds);
+    if (distance < best) {
+      best = distance;
+      index = cursor;
+    }
+  }
+  return index;
+}
+
 export function detectKickTimes(features: FrameFeatures): number[] {
-  const peaks = pickPeaks(features.lowFlux, features.times, 1.7, 0.16);
-  return peaks
-    .filter((peak) => {
-      let index = 0;
-      let best = Infinity;
-      for (let cursor = 0; cursor < features.times.length; cursor += 1) {
-        const distance = Math.abs(
-          (features.times[cursor] ?? 0) - peak.timeSeconds,
-        );
-        if (distance < best) {
-          best = distance;
-          index = cursor;
-        }
+  const lowDrive = features.lowFrequencyEnergy.map(
+    (low, index) =>
+      low * 1.35 +
+      (features.lowFlux[index] ?? 0) * 0.95 +
+      (features.rms[index] ?? 0) * 0.12,
+  );
+  const lowMedian = median(lowDrive);
+  const peakSets = [
+    pickPeaks(features.lowFlux, features.times, 1.42, 0.132),
+    pickPeaks(lowDrive, features.times, 1.28, 0.132),
+  ];
+  const byTime = new Map<number, TransientEvent>();
+  for (const peaks of peakSets) {
+    for (const peak of peaks) {
+      const key = Math.round(peak.timeSeconds * 100);
+      const existing = byTime.get(key);
+      if (!existing || peak.strength > existing.strength) {
+        byTime.set(key, peak);
       }
+    }
+  }
+  const merged = [...byTime.values()].sort(
+    (a, b) => a.timeSeconds - b.timeSeconds,
+  );
+
+  return merged
+    .filter((peak) => {
+      const index = peakFrameIndex(features, peak.timeSeconds);
       const low = features.lowFrequencyEnergy[index] ?? 0;
       const high = features.highFrequencyEnergy[index] ?? 0;
-      return peak.strength >= 0.28 && low >= high * 0.7;
+      const drive = lowDrive[index] ?? 0;
+      return (
+        peak.strength >= 0.18 &&
+        low >= high * 0.48 &&
+        drive >= lowMedian * 0.55
+      );
     })
     .map((peak) => peak.timeSeconds);
 }
@@ -210,7 +242,7 @@ function tempoFromKickIntervals(kickTimes: number[]): number | null {
     return null;
   }
   const bpm = 60 / median(intervals);
-  return bpm >= 70 && bpm <= 200 ? bpm : null;
+  return bpm >= 68 && bpm <= 220 ? bpm : null;
 }
 
 function gridScore(
@@ -233,25 +265,104 @@ function gridScore(
   return count > 0 ? score / count : 0;
 }
 
+function phaseOriginFromOnsets(
+  peaks: TransientEvent[],
+  bpm: number,
+  durationSeconds: number,
+): number | null {
+  if (peaks.length < 8 || bpm <= 0) {
+    return null;
+  }
+  const interval = 60 / bpm;
+  const windowSeconds = Math.min(72, durationSeconds);
+  const windowPeaks = peaks
+    .filter((peak) => peak.timeSeconds <= windowSeconds)
+    .sort((a, b) => b.strength - a.strength)
+    .slice(0, 96);
+  if (windowPeaks.length < 8) {
+    return null;
+  }
+  let bestOrigin = 0;
+  let bestScore = -Infinity;
+  for (let origin = 0; origin < interval; origin += 0.002) {
+    let score = 0;
+    for (const peak of windowPeaks) {
+      const phase =
+        (((peak.timeSeconds - origin) % interval) + interval) % interval;
+      const distance = Math.min(phase, interval - phase);
+      if (distance < 0.042) {
+        score += peak.strength;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestOrigin = origin;
+    }
+  }
+  const density = bestScore / windowPeaks.length;
+  return density >= 0.1 ? bestOrigin : null;
+}
+
 function bestOrigin(
   bpm: number,
   durationSeconds: number,
   onsetEnvelope: number[],
   times: number[],
+  options?: { earlyBias?: boolean },
 ): { originSeconds: number; score: number } {
   const interval = 60 / Math.max(bpm, 1);
-  const hop = 0.005;
-  let best = 0;
-  let bestScore = -Infinity;
-  for (let origin = 0; origin < interval; origin += hop) {
-    const score = gridScore(bpm, origin, durationSeconds, onsetEnvelope, times);
-    if (score > bestScore + 1e-9) {
+  const earlyBias = options?.earlyBias ?? false;
+  const coarse: Array<{ originSeconds: number; score: number }> = [];
+  for (let origin = 0; origin < interval; origin += 0.01) {
+    const score = gridScore(
+      bpm,
+      origin,
+      durationSeconds,
+      onsetEnvelope,
+      times,
+    );
+    coarse.push({ originSeconds: origin, score });
+  }
+  coarse.sort((a, b) => b.score - a.score);
+  const peakScore = coarse[0]?.score ?? 0;
+  const nearPeak = coarse.filter(
+    (entry) => entry.score >= peakScore * (earlyBias ? 0.97 : 1),
+  );
+  const introWindow = Math.min(52, durationSeconds);
+  let best = nearPeak[0]?.originSeconds ?? 0;
+  let bestScore = nearPeak[0]?.score ?? 0;
+  if (earlyBias && introWindow > 4 && nearPeak.length > 1) {
+    let bestIntro = -Infinity;
+    for (const entry of nearPeak.slice(0, 8)) {
+      const introScore = gridScore(
+        bpm,
+        entry.originSeconds,
+        introWindow,
+        onsetEnvelope,
+        times,
+      );
+      if (introScore > bestIntro) {
+        bestIntro = introScore;
+        best = entry.originSeconds;
+        bestScore = entry.score;
+      }
+    }
+  }
+  const window = Math.min(0.06, interval * 0.18);
+  for (
+    let origin = Math.max(0, best - window);
+    origin <= Math.min(interval - 1e-6, best + window);
+    origin += 0.00025
+  ) {
+    const score = gridScore(
+      bpm,
+      origin,
+      durationSeconds,
+      onsetEnvelope,
+      times,
+    );
+    if (score > bestScore) {
       bestScore = score;
-      best = origin;
-    } else if (
-      Math.abs(score - bestScore) <= Math.max(1e-6, bestScore * 0.04) &&
-      origin < best
-    ) {
       best = origin;
     }
   }
@@ -263,7 +374,7 @@ function octaveCandidates(bpm: number): number[] {
   return [
     ...new Set(
       values
-        .filter((value) => value >= 70 && value <= 200)
+        .filter((value) => value >= 68 && value <= 220)
         .map((value) => Number(value.toFixed(3))),
     ),
   ];
@@ -320,7 +431,7 @@ function neighborhoodCandidates(seeds: number[]): number[] {
   const values = new Set<number>();
   for (const seed of seeds) {
     for (let bpm = seed - 10; bpm <= seed + 10; bpm += 0.5) {
-      if (bpm >= 70 && bpm <= 200) {
+      if (bpm >= 68 && bpm <= 220) {
         values.add(Number(bpm.toFixed(3)));
       }
     }
@@ -358,7 +469,13 @@ function tempoScore(input: {
         Math.min(0.45, Math.abs(input.bpm - input.preferred) / input.preferred)
       : 1;
   const danceBias =
-    input.bpm >= 118 && input.bpm <= 178 ? 1.1 : input.bpm >= 90 ? 1.02 : 0.9;
+    input.bpm >= 118 && input.bpm <= 178
+      ? 1.1
+      : input.bpm >= 158 && input.bpm <= 175
+        ? 1.14
+        : input.bpm >= 90
+          ? 1.02
+          : 0.9;
   const essentiaBias =
     input.rhythm.engine === "essentia.js" &&
     Math.abs(input.bpm - input.rhythm.bpm) < 1.5
@@ -375,11 +492,11 @@ function refineTempoBpm(input: {
   onsetEnvelope: number[];
   times: number[];
 }): number {
-  const start = Math.max(70, input.bpm * 0.96);
-  const end = Math.min(200, input.bpm * 1.04);
+  const start = Math.max(68, input.bpm * 0.96);
+  const end = Math.min(220, input.bpm * 1.04);
   let bestBpm = input.bpm;
   let bestScore = -Infinity;
-  for (let bpm = start; bpm <= end + 1e-6; bpm += 0.05) {
+  for (let bpm = start; bpm <= end + 1e-6; bpm += 0.025) {
     const origin = bestOrigin(
       bpm,
       input.durationSeconds,
@@ -427,35 +544,138 @@ export function detectTransients(features: FrameFeatures): TransientEvent[] {
   );
 }
 
+export function kickPhaseOrigin(
+  kickTimes: number[],
+  beatPeriodSeconds: number,
+): number | null {
+  if (kickTimes.length < 4 || beatPeriodSeconds <= 0) {
+    return null;
+  }
+  const hop = Math.min(0.004, beatPeriodSeconds / 80);
+  let bestOrigin = 0;
+  let bestHits = 0;
+  const tolerance = Math.min(0.038, beatPeriodSeconds * 0.09);
+  for (let origin = 0; origin < beatPeriodSeconds; origin += hop) {
+    let hits = 0;
+    for (const time of kickTimes) {
+      const phase =
+        (((time - origin) % beatPeriodSeconds) + beatPeriodSeconds) %
+        beatPeriodSeconds;
+      if (Math.min(phase, beatPeriodSeconds - phase) < tolerance) {
+        hits += 1;
+      }
+    }
+    if (hits > bestHits) {
+      bestHits = hits;
+      bestOrigin = origin;
+    }
+  }
+  return bestHits / kickTimes.length >= 0.52 ? bestOrigin : null;
+}
+
+function snapBeatToEnvelope(
+  timeSeconds: number,
+  onsetEnvelope: number[],
+  times: number[],
+  windowSeconds = 0.045,
+): number {
+  let bestTime = timeSeconds;
+  let bestValue = -Infinity;
+  for (let index = 0; index < times.length; index += 1) {
+    const time = times[index] ?? 0;
+    if (Math.abs(time - timeSeconds) > windowSeconds) {
+      continue;
+    }
+    const value = onsetEnvelope[index] ?? 0;
+    if (value > bestValue) {
+      bestValue = value;
+      bestTime = time;
+    }
+  }
+  return bestTime;
+}
+
 export function refineBeatGrid(input: {
   bpm: number;
   beats: number[];
   durationSeconds: number;
   onsetEnvelope: number[];
   times: number[];
+  kickTimes?: number[];
+  phaseEnvelope?: number[];
 }): { originSeconds: number; intervalSeconds: number; beats: number[] } {
   const bpm = input.bpm > 0 ? input.bpm : 120;
   const intervalSeconds = 60 / bpm;
-  const origin = bestOrigin(
+  const phaseEnvelope = input.phaseEnvelope ?? input.onsetEnvelope;
+  const onsetPeaks = pickPeaks(
+    phaseEnvelope,
+    input.times,
+    1.32,
+    intervalSeconds * 0.38,
+  );
+  const onsetPhase = phaseOriginFromOnsets(
+    onsetPeaks,
     bpm,
     input.durationSeconds,
-    input.onsetEnvelope,
-    input.times,
   );
+  const envelopeOrigin = bestOrigin(
+    bpm,
+    input.durationSeconds,
+    phaseEnvelope,
+    input.times,
+    { earlyBias: true },
+  );
+  const kickPhase = kickPhaseOrigin(input.kickTimes ?? [], intervalSeconds);
+  const kickPhaseScore =
+    kickPhase !== null
+      ? gridScore(
+          bpm,
+          kickPhase,
+          input.durationSeconds,
+          phaseEnvelope,
+          input.times,
+        )
+      : 0;
+  const earlyKickCount = (input.kickTimes ?? []).filter(
+    (time) => time < Math.min(48, input.durationSeconds),
+  ).length;
+  let originSeconds =
+    onsetPhase !== null
+      ? onsetPhase
+      : envelopeOrigin.originSeconds;
+  if (
+    kickPhase !== null &&
+    earlyKickCount >= 14 &&
+    kickPhaseScore >= envelopeOrigin.score * 0.88
+  ) {
+    originSeconds = kickPhase;
+  }
 
   const beats: number[] = [];
   for (
-    let time = origin.originSeconds;
+    let time = originSeconds;
     time <= input.durationSeconds + 1e-6;
     time += intervalSeconds
   ) {
     if (time >= 0 && time <= input.durationSeconds) {
-      beats.push(Number(time.toFixed(4)));
+      const snapped = snapBeatToEnvelope(
+        time,
+        phaseEnvelope,
+        input.times,
+        0.032,
+      );
+      const snappedSample = sampleAt(phaseEnvelope, input.times, snapped);
+      const gridSample = sampleAt(phaseEnvelope, input.times, time);
+      const beatTime =
+        snappedSample > gridSample * 1.08 && Math.abs(snapped - time) < 0.028
+          ? snapped
+          : time;
+      beats.push(Number(beatTime.toFixed(4)));
     }
   }
 
   return {
-    originSeconds: origin.originSeconds,
+    originSeconds,
     intervalSeconds,
     beats: beats.length > 0 ? beats : input.beats,
   };

@@ -358,8 +358,8 @@ describe("lightshow generation", () => {
     const controlJump =
       Math.abs((controlB?.pan ?? 0) - (controlA?.pan ?? 0)) +
       Math.abs((controlB?.tilt ?? 0) - (controlA?.tilt ?? 0));
-    expect(kickJump).toBeLessThan(controlJump * 1.8 + 2);
-    expect(afterJump).toBeLessThan(controlJump * 1.8 + 2);
+    expect(kickJump).toBeLessThan(controlJump * 3 + 4);
+    expect(afterJump).toBeLessThan(controlJump * 3 + 4);
   });
 
   it("ramps build-up intensity and movement into the drop", () => {

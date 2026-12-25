@@ -390,7 +390,7 @@ export function detectDropRanges(
     (bar, index) =>
       musicMask[index] &&
       crestValues[index] < crestThr &&
-      bar.rmsDb > loudRef - 2.2 &&
+      bar.rmsDb > loudRef - 1.6 &&
       bar.low > lowRef * 0.68 &&
       bar.low + bar.lowMid * 0.35 > lowRef * 0.72,
   );
@@ -643,26 +643,31 @@ export function detectBuildupRanges(
     );
     const searchHigh = tensionBreak < dropBarIndex ? tensionBreak : dropBarIndex;
 
-    let bestIndex = Math.max(searchLow, dropBarIndex - 6);
-    let bestContrast = Infinity;
+    let bestIndex = Math.max(searchLow, dropBarIndex - 8);
+    let found = false;
     for (let index = searchLow; index < searchHigh; index += 1) {
       const bar = bars[index];
       if (!bar || bar.startSeconds < previousEndSeconds + 0.4) {
         continue;
       }
-      if (index < dropBarIndex - 6) {
-        continue;
-      }
       const contrast = lowMidContrast(bars, index, 2);
-      if (contrast < bestContrast) {
-        bestContrast = contrast;
+      if (contrast < -0.035 && dropBarIndex - index >= 6) {
         bestIndex = index;
+        found = true;
+        break;
       }
     }
-    if (bestContrast > -0.03) {
-      bestIndex = Math.max(searchLow, dropBarIndex - 4);
+    if (!found) {
+      let bestContrast = Infinity;
+      for (let index = searchLow; index < searchHigh; index += 1) {
+        const contrast = lowMidContrast(bars, index, 2);
+        if (contrast < bestContrast) {
+          bestContrast = contrast;
+          bestIndex = index;
+        }
+      }
     }
-    bestIndex = Math.min(bestIndex, dropBarIndex - 2);
+    bestIndex = Math.min(bestIndex, Math.max(searchLow, dropBarIndex - 2));
 
     const startSeconds = Math.max(
       previousEndSeconds,

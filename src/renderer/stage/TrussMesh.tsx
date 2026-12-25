@@ -119,6 +119,32 @@ export function TrussMesh({ length, axis = "x" }: TrussMeshProps) {
         args={[braceGeometry, metalMaterial, matrices.length]}
         frustumCulled={false}
       />
+      {Array.from(
+        { length: Math.max(1, Math.floor(length / 2.4)) },
+        (_, index) => (
+          <group
+            key={`clamp-${index}`}
+            position={[-length / 2 + 0.35 + index * 2.4, half, half]}
+          >
+            <mesh>
+              <boxGeometry args={[0.11, 0.07, 0.06]} />
+              <meshStandardMaterial
+                color="#3c4149"
+                metalness={0.9}
+                roughness={0.24}
+              />
+            </mesh>
+            <mesh position={[0, -0.05, -0.04]} rotation={[0.45, 0, 0]}>
+              <cylinderGeometry args={[0.012, 0.012, 0.09, 8]} />
+              <meshStandardMaterial
+                color="#686f78"
+                metalness={0.92}
+                roughness={0.2}
+              />
+            </mesh>
+          </group>
+        ),
+      )}
     </group>
   );
 }
