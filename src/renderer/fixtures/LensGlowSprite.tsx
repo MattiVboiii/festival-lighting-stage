@@ -102,7 +102,7 @@ export function LensGlowSprite({
     scratchColor.setRGB(state.color.r, state.color.g, state.color.b);
     material.uniforms.uColor.value.copy(scratchColor);
     material.uniforms.uStrength.value =
-      state.dimmer * (0.35 + strength * 1.1) * (0.2 + state.dimmer);
+      state.dimmer * (0.42 + strength * 1.05) * (0.3 + state.dimmer * 0.85);
   });
 
   return (

@@ -50,8 +50,8 @@ vec3 softRolloff(vec3 color, float knee) {
 
 export const GLSL_BEAM_PROFILE = `
 float beamRadialProfile(float radial) {
-  float core = exp(-radial * radial * 5.8);
-  float edge = 1.0 - smoothstep(0.52, 0.98, radial);
+  float core = exp(-radial * radial * 4.2);
+  float edge = 1.0 - smoothstep(0.68, 1.0, radial);
   return core * edge;
 }
 

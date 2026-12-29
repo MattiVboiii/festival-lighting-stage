@@ -8,6 +8,7 @@ import { SceneLighting } from "@/renderer/scene/SceneLighting";
 import { SKIP_SCENE_DEPTH } from "@/renderer/scene/sceneDepth";
 import { TransformGizmo } from "@/renderer/selection/TransformGizmo";
 import { FestivalStage } from "@/renderer/stage/FestivalStage";
+import { ReflectiveStageDeck } from "@/renderer/stage/ReflectiveStageDeck";
 import { getStageTemplate } from "@/stage/templates";
 import { useProjectStore } from "@/state/projectStore";
 import { useViewportStore } from "@/state/viewportStore";
@@ -76,6 +77,10 @@ export function EditorScene() {
       )}
 
       <FestivalStage />
+      <ReflectiveStageDeck
+        indoor={environment.indoor}
+        size={environment.groundSize}
+      />
       <FixtureLayer />
       <TransformGizmo />
       <CameraRig />

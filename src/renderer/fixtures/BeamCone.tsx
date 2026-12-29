@@ -164,9 +164,10 @@ void main() {
   float cosTheta = dot(-rayDir, lightAxis);
   float phase = henyeyGreenstein(cosTheta, 0.34);
   float sceneDist = sceneHitDistance();
-  float viewGrazing = 1.0 - smoothstep(0.02, 0.38, abs(dot(rayDir, lightAxis)));
-  float hullSoft = mix(0.55, 1.0, viewGrazing);
-  vec3 turbScroll = vec3(uTime * 0.05, uTime * 0.03, uTime * 0.04);
+  float viewGrazing = 1.0 - smoothstep(0.01, 0.42, abs(dot(rayDir, lightAxis)));
+  float hullSoft = mix(0.88, 1.0, viewGrazing);
+  float hazeAmp = 0.72 + uHaze * 1.35;
+  vec3 turbScroll = vec3(uTime * 0.06, uTime * 0.035, uTime * 0.045);
 
   for (int i = 0; i < ${BEAM_MARCH_STEPS}; i++) {
     float t = span.x + (float(i) + 0.5) * stepSize;
@@ -195,8 +196,9 @@ void main() {
     float radial = length(samplePos.xz) / coneRadius;
     float profile = beamRadialProfile(radial) * exp(-radial * radial * (uTightness * 0.12));
     float axialDist = samplePos.y * uLength;
-    float axial = 1.0 / (0.06 + axialDist * axialDist * uFalloff);
-    float sourceFade = smoothstep(0.0, 0.08, samplePos.y);
+    float axial = 1.0 / (0.12 + axialDist * uFalloff + axialDist * axialDist * uFalloff * 4.0);
+    float lensCore = exp(-axialDist * 0.11) * 2.2 + 1.0;
+    float sourceFade = smoothstep(0.0, 0.045, samplePos.y);
     float endFade = 1.0 - smoothstep(0.78, 0.98, samplePos.y);
     float contact = 1.0;
     if (uClipToHit > 0.5) {
@@ -209,14 +211,14 @@ void main() {
     contact *= depthFade;
     contact *= 1.0 + landing * 2.1;
 
-    vec3 noisePos = worldPos * 0.11 + turbScroll;
-    float turbulence = 0.78 + 0.22 * fbm3(noisePos);
-    float density = profile * axial * sourceFade * contact * turbulence * uHaze * hullSoft;
+    vec3 noisePos = worldPos * 0.09 + turbScroll;
+    float turbulence = mix(1.0, 0.86 + 0.14 * fbm3(noisePos), 0.55);
+    float density = profile * axial * sourceFade * contact * turbulence * hazeAmp * hullSoft * lensCore;
     float stepWorld = stepSize * uLength;
-    float extinction = density * stepWorld * 0.85 * uIntensity;
+    float extinction = density * stepWorld * 1.72 * uIntensity;
     float absorbed = 1.0 - exp(-extinction);
-    float towardCam = exp(-uExtinction * sampleDist * 0.018);
-    scattered += absorbed * transmittance * towardCam * uColor * (0.68 + phase * 0.62);
+    float towardCam = exp(-uExtinction * sampleDist * 0.006);
+    scattered += absorbed * transmittance * towardCam * uColor * (1.05 + phase * 0.82);
     transmittance *= exp(-extinction);
     if (transmittance < 0.015) {
       break;
@@ -228,8 +230,8 @@ void main() {
     discard;
   }
 
-  vec3 outLight = softRolloff(scattered, 1.8);
-  gl_FragColor = vec4(outLight, clamp(alpha, 0.0, 0.48));
+  vec3 outLight = softRolloff(scattered, 3.4);
+  gl_FragColor = vec4(outLight, clamp(alpha, 0.0, 0.58));
 }
 `;
 
@@ -287,20 +289,20 @@ function beamTightness(type: FixtureType): number {
 function beamScatter(type: FixtureType): number {
   switch (type) {
     case "moving-head-beam":
-      return 1.25;
+      return 1.62;
     case "moving-head-spot":
-      return 1.05;
+      return 1.65;
     case "moving-head-wash":
-      return 0.55;
+      return 1.05;
     case "led-bar":
     case "led-strip":
-      return 0.28;
+      return 0.62;
     case "laser":
-      return 1.2;
+      return 1.55;
     case "blinder":
-      return 0.42;
+      return 1.45;
     case "strobe":
-      return 0.5;
+      return 1.05;
   }
 }
 
@@ -351,13 +353,13 @@ function beamPoolIntensity(
   const surface = ground ? 1 : 0.34;
   switch (type) {
     case "moving-head-beam":
-      return dimmer * surface * 1.18;
+      return dimmer * surface * 2.35;
     case "moving-head-spot":
-      return dimmer * surface * 1.12;
+      return dimmer * surface * 2.1;
     case "moving-head-wash":
-      return dimmer * surface * 0.78;
+      return dimmer * surface * 1.55;
     default:
-      return dimmer * surface * 0.5;
+      return dimmer * surface * 1.25;
   }
 }
 
@@ -395,8 +397,8 @@ export function BeamCone({
       uClipToHit: { value: 0 },
       uHaze: stageAtmosphereUniforms.uHaze,
       uLensZ0: { value: 0.04 },
-      uFalloff: { value: 0.028 },
-      uExtinction: { value: 0.11 },
+      uFalloff: { value: 0.012 },
+      uExtinction: { value: 0.035 },
       uCameraLocal: { value: new THREE.Vector3() },
       uHitPoint: { value: new THREE.Vector3() },
       uHitNormal: { value: new THREE.Vector3(0, 1, 0) },

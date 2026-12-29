@@ -21,7 +21,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - `src/app/` — Next.js App Router pages (editor, legal, marketing).
 - `src/audio/` — decode, resample, playback, and analysis. Analysis runs in the main thread from PCM (`analyzePcm`) or via `runFullAnalysis` (adds Silero VAD).
 - `src/lighting/` — fixture inventory, groups, show generation (`show/`), and evaluation to DMX-like fixture state.
-- `src/renderer/` — Three.js stage and fixture visualization. Volumetric beams use shared GLSL in `renderer/shaders/`; global haze in `renderer/scene/stageAtmosphere.ts`; postprocessing in `SceneEffects.tsx` (ACES + selective bloom).
+- `src/renderer/` — Three.js stage and fixture visualization. Volumetric beams use shared GLSL in `renderer/shaders/`; global haze in `renderer/scene/stageAtmosphere.ts`; reflective indoor deck in `renderer/stage/ReflectiveStageDeck.tsx`; fixture housing materials in `renderer/fixtures/hardware/`; postprocessing in `SceneEffects.tsx` (ACES + selective bloom).
 - `src/core/project/` — project schema, serialization, show mutations.
 - `src/state/` — Zustand stores (project, analysis, playback, editor).
 - `public/` — copied runtime assets (Essentia worker, ONNX VAD) via `scripts/copy-runtime-assets.mjs`.

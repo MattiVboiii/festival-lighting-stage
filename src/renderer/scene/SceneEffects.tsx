@@ -26,11 +26,11 @@ export function SceneEffects() {
         Math.max(1, Math.round(size.width * 0.55)),
         Math.max(1, Math.round(size.height * 0.55)),
       ),
-      0.28,
-      0.42,
-      0.88,
+      0.17,
+      0.38,
+      0.98,
     );
-    bloom.threshold = 0.92;
+    bloom.threshold = 1.22;
     next.addPass(bloom);
     next.addPass(new OutputPass());
     return next;

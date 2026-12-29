@@ -58,7 +58,7 @@ export function SceneLighting({
         <Environment
           resolution={128}
           background={false}
-          environmentIntensity={0.55}
+          environmentIntensity={0.38}
         >
           <Lightformer
             form="rect"
@@ -93,12 +93,12 @@ export function SceneLighting({
             target={[0, 3, 10]}
           />
         </Environment>
-        <hemisphereLight args={["#9aa7b8", "#1a1410", 0.28]} />
-        <ambientLight intensity={0.08} />
+        <hemisphereLight args={["#5a6270", "#080604", 0.14]} />
+        <ambientLight intensity={0.035} />
         <directionalLight
           castShadow
           position={[8, lightY, -10]}
-          intensity={0.55}
+          intensity={0.32}
           color="#e6d3b8"
           shadow-mapSize={[1024, 1024]}
           shadow-camera-near={2}
@@ -119,7 +119,7 @@ export function SceneLighting({
       <Environment
         resolution={128}
         background={false}
-        environmentIntensity={0.42}
+        environmentIntensity={0.32}
       >
         <Lightformer
           form="rect"
@@ -138,8 +138,8 @@ export function SceneLighting({
           target={[0, 4, 0]}
         />
       </Environment>
-      <hemisphereLight args={["#8ea3bd", "#16110c", 0.26]} />
-      <ambientLight intensity={0.07} />
+      <hemisphereLight args={["#5a6a80", "#080604", 0.12]} />
+      <ambientLight intensity={0.03} />
       <directionalLight
         castShadow
         position={[12, 24, -18]}
