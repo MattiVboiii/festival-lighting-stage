@@ -22,8 +22,9 @@ const brick = {
 
 const steel = {
   color: "#6d737c",
-  metalness: 0.78,
-  roughness: 0.34,
+  metalness: 0.82,
+  roughness: 0.3,
+  envMapIntensity: 0.45,
 };
 
 const darkSteel = {
@@ -136,8 +137,9 @@ function FloorMesh({
         <boxGeometry args={[width, height, depth]} />
         <meshStandardMaterial
           color={floorColor}
-          metalness={name.includes("Dock") ? 0.42 : 0.08}
-          roughness={name.includes("Dock") ? 0.38 : 0.48}
+          metalness={name.includes("Dock") ? 0.44 : name.includes("Festival") ? 0.14 : 0.1}
+          roughness={name.includes("Dock") ? 0.36 : name.includes("Festival") ? 0.44 : 0.48}
+          envMapIntensity={name.includes("Festival") ? 0.35 : 0.2}
           polygonOffset
           polygonOffsetFactor={1}
           polygonOffsetUnits={1}

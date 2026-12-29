@@ -4,6 +4,12 @@ import { degreesToRadians } from "@/core/math";
 import type { Fixture, FixtureState } from "@/lighting/types";
 import { rgbToHex } from "@/renderer/coords";
 import {
+  emissiveLens,
+  fixtureChrome,
+  fixtureMatte,
+  fixtureMetal,
+} from "@/renderer/fixtures/hardware/materials";
+import {
   BeamSurfacePool,
   updateBeamSurfacePool,
 } from "@/renderer/fixtures/BeamSurfacePool";
@@ -13,6 +19,8 @@ import {
   SKIP_SCENE_DEPTH,
   sceneDepthUniforms,
 } from "@/renderer/scene/sceneDepth";
+import { stageAtmosphereUniforms } from "@/renderer/scene/stageAtmosphere";
+import { GLSL_HASH_NOISE_FBM, GLSL_ROLLOFF } from "@/renderer/shaders/glslChunks";
 import { getStageTemplate } from "@/stage/templates";
 import { getLiveFixtureState } from "@/state/playbackStore";
 import { useProjectStore } from "@/state/projectStore";
@@ -51,10 +59,14 @@ void main() {
 
 const LASER_FRAGMENT = `
 ${SCENE_DEPTH_GLSL}
+${GLSL_HASH_NOISE_FBM}
+${GLSL_ROLLOFF}
 uniform vec3 uColor;
 uniform float uIntensity;
 uniform float uLength;
 uniform float uSoftness;
+uniform float uTime;
+uniform float uHaze;
 
 varying vec3 vLocalPosition;
 varying vec3 vWorldPosition;
@@ -70,14 +82,17 @@ void main() {
 
   float along = clamp(vLocalPosition.z / max(uLength, 0.001), 0.0, 1.0);
   float facing = abs(dot(normalize(vWorldNormal), normalize(vViewDir)));
-  float body = pow(facing, mix(0.22, 0.7, uSoftness));
-  float core = pow(facing, mix(3.4, 1.6, uSoftness));
-  float fade = pow(1.0 - along, 0.28);
-  float alpha = (body * 0.42 + core * 0.95) * fade * uIntensity;
-  if (alpha < 0.01) {
+  float body = pow(facing, mix(0.14, 0.52, uSoftness));
+  float core = pow(facing, mix(6.5, 2.4, uSoftness));
+  float fade = pow(1.0 - along, 0.2);
+  float scatter = mix(1.0, 0.9 + 0.1 * fbm3(vWorldPosition * 0.32 + vec3(0.0, uTime * 0.14, uTime * 0.09)), 0.45);
+  float haze = 0.85 + uHaze * 0.1;
+  float alpha = (body * 0.42 + core * 1.15) * fade * uIntensity * scatter * haze;
+  if (alpha < 0.006) {
     discard;
   }
-  gl_FragColor = vec4(uColor * (0.85 + core * 1.2), clamp(alpha, 0.0, 0.95));
+  vec3 light = softRolloff(uColor * (0.95 + core * 1.35), 8.5);
+  gl_FragColor = vec4(light, clamp(alpha, 0.0, 0.42));
 }
 `;
 
@@ -105,12 +120,16 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
   const poolRefs = useRef<Array<THREE.Mesh | null>>([]);
   const initial = resolveState(fixture);
   const color = rgbToHex(initial.color.r, initial.color.g, initial.color.b);
+  const initialR = fixture.state.color.r;
+  const initialG = fixture.state.color.g;
+  const initialB = fixture.state.color.b;
+  const initialDimmer = fixture.state.dimmer;
   const beamGeometry = useMemo(() => {
     const geometry = new THREE.CylinderGeometry(
-      0.018,
-      0.028,
+      0.012,
+      0.022,
       BEAM_LENGTH,
-      12,
+      14,
       1,
       true,
     );
@@ -120,10 +139,10 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
   }, []);
   const glowGeometry = useMemo(() => {
     const geometry = new THREE.CylinderGeometry(
-      0.048,
-      0.09,
+      0.038,
+      0.075,
       BEAM_LENGTH,
-      12,
+      14,
       1,
       true,
     );
@@ -134,42 +153,38 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
   const beamUniforms = useMemo(
     () => ({
       uColor: {
-        value: new THREE.Color(
-          initial.color.r,
-          initial.color.g,
-          initial.color.b,
-        ),
+        value: new THREE.Color(initialR, initialG, initialB),
       },
-      uIntensity: { value: initial.dimmer },
+      uIntensity: { value: initialDimmer },
       uLength: { value: BEAM_LENGTH },
       uSoftness: { value: 0.08 },
+      uTime: stageAtmosphereUniforms.uTime,
+      uHaze: stageAtmosphereUniforms.uHaze,
       uDepthTexture: sceneDepthUniforms.uDepthTexture,
       uResolution: sceneDepthUniforms.uResolution,
       uInverseProjection: sceneDepthUniforms.uInverseProjection,
       uInverseView: sceneDepthUniforms.uInverseView,
       uHasDepth: sceneDepthUniforms.uHasDepth,
     }),
-    [initial.color.b, initial.color.g, initial.color.r, initial.dimmer],
+    [initialR, initialG, initialB, initialDimmer],
   );
   const glowUniforms = useMemo(
     () => ({
       uColor: {
-        value: new THREE.Color(
-          initial.color.r,
-          initial.color.g,
-          initial.color.b,
-        ),
+        value: new THREE.Color(initialR, initialG, initialB),
       },
-      uIntensity: { value: initial.dimmer * 0.55 },
+      uIntensity: { value: initialDimmer * 0.55 },
       uLength: { value: BEAM_LENGTH },
       uSoftness: { value: 0.82 },
+      uTime: stageAtmosphereUniforms.uTime,
+      uHaze: stageAtmosphereUniforms.uHaze,
       uDepthTexture: sceneDepthUniforms.uDepthTexture,
       uResolution: sceneDepthUniforms.uResolution,
       uInverseProjection: sceneDepthUniforms.uInverseProjection,
       uInverseView: sceneDepthUniforms.uInverseView,
       uHasDepth: sceneDepthUniforms.uHasDepth,
     }),
-    [initial.color.b, initial.color.g, initial.color.r, initial.dimmer],
+    [initialR, initialG, initialB, initialDimmer],
   );
   const poolCallbacks = useMemo(
     () =>
@@ -223,8 +238,8 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
       material.uniforms.uColor.value.copy(scratchColor);
       material.uniforms.uIntensity.value =
         material.uniforms.uSoftness.value > 0.4
-          ? state.dimmer * 0.28
-          : state.dimmer * 0.78;
+          ? state.dimmer * 0.35
+          : state.dimmer * 0.95;
     });
     beams.visible = state.dimmer > 0.03;
     const fan = 0.08 + state.zoom * 0.22;
@@ -299,34 +314,30 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
 
   return (
     <group>
-      <mesh position={[0, -0.12, 0]}>
-        <boxGeometry args={[0.14, 0.08, 0.18]} />
-        <meshStandardMaterial color="#1c222a" metalness={0.8} roughness={0.28} />
+      <mesh position={[0, -0.13, 0]}>
+        <boxGeometry args={[0.16, 0.07, 0.2]} />
+        <meshStandardMaterial {...fixtureMetal} />
       </mesh>
-      <mesh position={[0, -0.06, 0.02]} rotation={[0.35, 0, 0]}>
-        <boxGeometry args={[0.1, 0.04, 0.12]} />
-        <meshStandardMaterial color="#5a626c" metalness={0.88} roughness={0.22} />
+      <mesh position={[0, -0.05, 0.02]} rotation={[0.35, 0, 0]}>
+        <boxGeometry args={[0.11, 0.038, 0.13]} />
+        <meshStandardMaterial {...fixtureChrome} />
       </mesh>
       <mesh>
-        <boxGeometry args={[0.42, 0.22, 0.34]} />
-        <meshStandardMaterial color="#10141a" metalness={0.7} roughness={0.3} />
+        <boxGeometry args={[0.44, 0.24, 0.36]} />
+        <meshStandardMaterial {...fixtureMatte} />
       </mesh>
-      <mesh position={[0, 0.14, 0]}>
-        <boxGeometry args={[0.18, 0.08, 0.12]} />
-        <meshStandardMaterial
-          color="#2a313a"
-          metalness={0.6}
-          roughness={0.32}
-        />
+      <mesh position={[0, 0.15, 0]}>
+        <boxGeometry args={[0.2, 0.09, 0.13]} />
+        <meshStandardMaterial {...fixtureMetal} />
       </mesh>
-      <mesh position={[0, 0.02, 0.19]}>
-        <boxGeometry args={[0.12, 0.1, 0.012]} />
+      <mesh position={[0, 0.02, 0.2]}>
+        <boxGeometry args={[0.14, 0.11, 0.014]} />
         <meshStandardMaterial
-          color="#06080c"
-          metalness={0.4}
-          roughness={0.2}
+          color="#040608"
+          metalness={0.35}
+          roughness={0.15}
           transparent
-          opacity={0.92}
+          opacity={0.88}
         />
       </mesh>
       <group ref={panRef} rotation={[0, degreesToRadians(initial.pan), 0]}>
@@ -338,10 +349,7 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
           >
             <cylinderGeometry args={[0.045, 0.05, 0.04, 16]} />
             <meshStandardMaterial
-              color={color}
-              emissive={color}
-              emissiveIntensity={0.4 + initial.dimmer * 3.4}
-              toneMapped={false}
+              {...emissiveLens(color, initial.dimmer, 1.4)}
             />
           </mesh>
           <group ref={beamsRef} position={[0, 0, 0.2]}>

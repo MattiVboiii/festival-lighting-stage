@@ -24,14 +24,15 @@ void main() {
   vec2 centered = vUv * 2.0 - 1.0;
   centered.x /= max(uStretch, 1.0);
   float radius = length(centered);
-  float core = exp(-radius * radius * 7.4);
-  float halo = exp(-radius * radius * 1.05);
-  float edge = 1.0 - smoothstep(0.62, 1.0, radius);
-  float alpha = (core * 1.15 + halo * 0.82) * edge * uIntensity;
+  float core = exp(-radius * radius * 8.2);
+  float halo = exp(-radius * radius * 1.35);
+  float spill = exp(-radius * radius * 0.42) * 0.35;
+  float edge = 1.0 - smoothstep(0.58, 1.0, radius);
+  float alpha = (core * 1.22 + halo * 0.88 + spill) * edge * uIntensity;
   if (alpha < 0.01) {
     discard;
   }
-  gl_FragColor = vec4(uColor * (0.78 + core * 1.35 + halo * 0.45), clamp(alpha, 0.0, 0.95));
+  gl_FragColor = vec4(uColor * (0.82 + core * 1.42 + halo * 0.52), clamp(alpha, 0.0, 0.96));
 }
 `;
 

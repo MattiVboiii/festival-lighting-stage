@@ -10,9 +10,10 @@ const SECTION = TRUSS_SECTION;
 const BAY = 0.5;
 
 const metalMaterial = new THREE.MeshStandardMaterial({
-  color: "#8d939c",
-  metalness: 0.82,
-  roughness: 0.32,
+  color: "#9aa3ad",
+  metalness: 0.9,
+  roughness: 0.22,
+  envMapIntensity: 0.65,
 });
 
 const chordGeometry = new THREE.CylinderGeometry(CHORD_RADIUS, CHORD_RADIUS, 1, 8);

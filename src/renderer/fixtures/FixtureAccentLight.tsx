@@ -23,17 +23,17 @@ function lightProfile(type: Fixture["type"]): {
 } | null {
   switch (type) {
     case "moving-head-beam":
-      return { intensity: 52, penumbra: 0.52 };
+      return { intensity: 38, penumbra: 0.58 };
     case "moving-head-wash":
-      return { intensity: 60, penumbra: 0.82 };
+      return { intensity: 42, penumbra: 0.86 };
     case "moving-head-spot":
-      return { intensity: 56, penumbra: 0.6 };
+      return { intensity: 36, penumbra: 0.64 };
     case "led-bar":
-      return { intensity: 22, penumbra: 0.86 };
+      return { intensity: 28, penumbra: 0.88 };
     case "blinder":
-      return { intensity: 36, penumbra: 0.74 };
+      return { intensity: 52, penumbra: 0.78 };
     case "strobe":
-      return { intensity: 30, penumbra: 0.66 };
+      return { intensity: 44, penumbra: 0.7 };
     default:
       return null;
   }
