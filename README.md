@@ -53,6 +53,16 @@ npm run typecheck  # TypeScript
 npm test           # Vitest
 ```
 
+## Local analysis benchmark
+
+To compare BPM, genre, and section labels on your own songs (without committing audio), add files under `benchmark-tracks/` at the repo root. That folder is gitignored.
+
+```bash
+npx tsx scripts/benchmark-analysis.mts
+```
+
+You can also set `BENCHMARK_TRACKS` or pass file or directory paths as arguments. The script prints one JSON line per track.
+
 ## Analysis notes
 
 - BPM and beats use Essentia.js when the worker loads.

@@ -1,4 +1,6 @@
-export const AUDIO_ANALYSIS_VERSION = 3;
+export const AUDIO_ANALYSIS_VERSION = 4;
+
+export type MusicGenre = "techno" | "edm" | "hardstyle" | "hiphop";
 
 export type AudioFormat = "mp3" | "wav" | "flac" | "unknown";
 
@@ -123,6 +125,7 @@ export interface AudioAnalysis {
   soundEvents: SoundEvent[];
   vocalRegions: VocalRegion[];
   sections: SongSection[];
+  musicGenre: MusicGenre;
   classificationCapabilities: ClassificationCapability[];
   notes: string[];
 }

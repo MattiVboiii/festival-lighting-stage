@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/benchmark-tracks/
 
 # next.js
 /.next/

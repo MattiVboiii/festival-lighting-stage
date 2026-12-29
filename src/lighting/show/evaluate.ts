@@ -1,5 +1,11 @@
 import { clamp, clamp01, type Rgb } from "@/core/math";
 import { lastBeatIndex } from "@/lighting/show/beatSync";
+import {
+  beatPhaserLevel,
+  spreadPhase,
+  type PhaserSpread,
+  type PhaserTransition,
+} from "@/lighting/show/phaser";
 import { applyMusicalPerformance } from "@/lighting/show/musicalFeel";
 import {
   aimForPositionLook,
@@ -78,6 +84,20 @@ function applyEffect(
   const beatTimes = show.beatTimes ?? [];
   const beatIndex = lastBeatIndex(beatTimes, timeSeconds);
   const bpm = show.bpm && show.bpm > 0 ? show.bpm : 120;
+  const spread: PhaserSpread = effect.spread ?? "linear";
+  const transition: PhaserTransition = effect.transition ?? "sine";
+  const spreadOffset = spreadPhase(spread, index, count);
+  const beatPeriod = bpm > 0 ? 60 / bpm : 0.5;
+  const beatOrigin =
+    beatIndex >= 0 ? (beatTimes[beatIndex] ?? timeSeconds) : timeSeconds;
+  const phaserLevel = beatPhaserLevel({
+    beatIndex: Math.max(0, beatIndex),
+    timeSinceBeat: Math.max(0, timeSeconds - beatOrigin),
+    beatPeriodSeconds: beatPeriod,
+    widthBeats: effect.beatWidth ?? 4,
+    spreadOffset,
+    transition,
+  });
   const next = { ...state, color: { ...state.color } };
   const blendAim = (pan: number, tilt: number) => {
     next.pan = state.pan + (pan - state.pan) * weight;
@@ -115,7 +135,7 @@ function applyEffect(
     }
     case "sweep": {
       const travel = Math.sin(
-        t * Math.PI * 2 + (index / count) * Math.PI * effect.direction,
+        t * Math.PI * 2 + spreadOffset * Math.PI * 2 * effect.direction,
       );
       offsetAim(
         travel * 24 * movement,
@@ -131,7 +151,7 @@ function applyEffect(
     case "wave":
     case "tilt-wave": {
       const wave = Math.sin(
-        t * Math.PI * 2 + (index / count) * Math.PI * 2 * effect.direction,
+        t * Math.PI * 2 + spreadOffset * Math.PI * 2 * effect.direction,
       );
       offsetAim(
         effect.type === "wave" ? wave * 16 * movement : 0,
@@ -149,19 +169,26 @@ function applyEffect(
           : Math.floor(t + effect.phase * count);
       const active = ((step % count) + count) % count;
       const on = active === index;
-      next.dimmer = on ? Math.max(next.dimmer, intensity) : intensity * 0.08;
+      const chaseLevel = 0.08 + phaserLevel * 0.92;
+      next.dimmer = on
+        ? Math.max(next.dimmer, intensity * chaseLevel)
+        : intensity * 0.08;
       next.color =
         effect.type === "color-chase"
-          ? mixColor(effect.color, effect.secondaryColor, index / count)
+          ? mixColor(effect.color, effect.secondaryColor, spreadOffset)
           : effect.color;
       return next;
     }
     case "alternating": {
       const on =
         beatIndex >= 0
-          ? (beatIndex + index) % 2 === 0
+          ? (beatIndex + Math.floor(spreadOffset * 2)) % 2 === 0
+            ? index % 2 === 0
+            : index % 2 === 1
           : (Math.floor(t) + index) % 2 === 0;
-      next.dimmer = on ? Math.max(next.dimmer, intensity) : intensity * 0.08;
+      next.dimmer = on
+        ? Math.max(next.dimmer, intensity * (0.2 + phaserLevel * 0.8))
+        : intensity * 0.08;
       next.color = on ? effect.color : effect.secondaryColor;
       return next;
     }

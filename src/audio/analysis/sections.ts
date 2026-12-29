@@ -12,7 +12,9 @@ import type {
   SoundEvent,
   VocalRegion,
 } from "@/audio/types";
+import { assembleHiphopSections } from "@/audio/analysis/hiphopStructure";
 import { assembleSongSections } from "@/audio/analysis/structure";
+import type { MusicGenre } from "@/audio/types";
 import { createId } from "@/core/ids";
 
 function clamp01(value: number): number {
@@ -389,6 +391,45 @@ function detectFormSections(input: {
   );
 }
 
+function injectFakeDropSections(
+  sections: SongSection[],
+  fakeRanges: TimeRange[],
+): SongSection[] {
+  if (fakeRanges.length === 0) {
+    return sections;
+  }
+  const cuts = new Set<number>();
+  for (const section of sections) {
+    cuts.add(section.startSeconds);
+    cuts.add(section.endSeconds);
+  }
+  for (const range of fakeRanges) {
+    cuts.add(range.startSeconds);
+    cuts.add(range.endSeconds);
+  }
+  const boundaries = [...cuts].sort((a, b) => a - b);
+  const next: SongSection[] = [];
+  for (let index = 0; index < boundaries.length - 1; index += 1) {
+    const start = boundaries[index] ?? 0;
+    const end = boundaries[index + 1] ?? start;
+    if (end - start < 0.2) {
+      continue;
+    }
+    const mid = (start + end) / 2;
+    const fake = fakeRanges.some(
+      (range) => mid >= range.startSeconds && mid < range.endSeconds,
+    );
+    const original = sections.find(
+      (section) => mid >= section.startSeconds && mid < section.endSeconds,
+    );
+    const kind = fake ? "fake-drop" : (original?.kind ?? "melodic");
+    next.push(
+      sectionFromRange(kind, start, end, fake ? 0.7 : (original?.confidence ?? 0.5)),
+    );
+  }
+  return mergeAdjacentSections(next);
+}
+
 export function detectSongSections(input: {
   durationSeconds: number;
   rmsEnergy: EnergyCurve;
@@ -399,9 +440,29 @@ export function detectSongSections(input: {
   soundEvents: SoundEvent[];
   dropRanges?: TimeRange[];
   buildupRanges?: TimeRange[];
+  fakeDropRanges?: TimeRange[];
   silenceStart?: number | null;
   bars?: BarFeatures[];
+  musicGenre?: MusicGenre;
 }): SongSection[] {
+  if (
+    input.musicGenre === "hiphop" &&
+    (input.bars?.length ?? 0) > 4
+  ) {
+    const hiphop = assembleHiphopSections({
+      durationSeconds: input.durationSeconds,
+      bars: input.bars ?? [],
+      vocalRegions: input.vocalRegions,
+      silenceStart: input.silenceStart ?? null,
+    });
+    if (hiphop.length > 0) {
+      return enforceIntroOutro(
+        mergeAdjacentSections(hiphop),
+        input.durationSeconds,
+        input.bars ?? [],
+      );
+    }
+  }
   if (
     (input.bars?.length ?? 0) > 4 &&
     (input.dropRanges?.length ?? 0) > 0
@@ -415,11 +476,12 @@ export function detectSongSections(input: {
       silenceStart: input.silenceStart ?? null,
     });
     if (assembled.length > 0) {
-      return enforceIntroOutro(
+      const merged = enforceIntroOutro(
         mergeAdjacentSections(assembled),
         input.durationSeconds,
         input.bars ?? [],
       );
+      return injectFakeDropSections(merged, input.fakeDropRanges ?? []);
     }
   }
   return detectFormSections({
@@ -527,7 +589,7 @@ export function analysisNotes(
   analysis: Pick<AudioAnalysis, "engine">,
 ): string[] {
   const notes = [
-    "Sections follow bar-level loudness, crest factor, low-end energy, vocal occupancy, build-ups, and drops. Every song is labeled with an intro and an outro.",
+    "Sections follow bar-level loudness, crest factor, low-end energy, vocal occupancy, genre-specific form (including hip-hop verse/groove and hardstyle fake-drops), build-ups, and drops. Every song is labeled with an intro and an outro.",
     "Kick, snare, hi-hat, bass, synth, riser, and impact events come from band-limited onset DSP, not a drum classifier model.",
   ];
   if (analysis.engine.vocals === "silero-vad") {
