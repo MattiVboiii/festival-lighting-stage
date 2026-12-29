@@ -18,8 +18,12 @@ import {
 } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
 import { analyzePcm } from "../src/audio/analysis/analyzePcm.ts";
-import { rhythmFromEssentia } from "../src/audio/analysis/essentiaRhythm.ts";
+import {
+  estimateRhythmWithBeatNet,
+  installBeatNetFileFetchPolyfill,
+} from "../src/audio/analysis/beatRhythm.ts";
 import { decodeWavPcm } from "../src/audio/wav.ts";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -34,6 +38,10 @@ const AUDIO_EXTENSIONS = new Set([
 ]);
 
 function isAudioFile(path: string): boolean {
+  const base = basename(path).toLowerCase();
+  if (base.endsWith(".pcm.wav")) {
+    return false;
+  }
   return AUDIO_EXTENSIONS.has(extname(path).toLowerCase());
 }
 
@@ -153,12 +161,20 @@ async function main() {
     process.exit(0);
   }
 
-  const { Essentia, EssentiaWASM } = await import("essentia.js");
-  const essentia = new Essentia(EssentiaWASM);
+  installBeatNetFileFetchPolyfill();
+  const modelUrl = pathToFileURL(
+    resolve(REPO_ROOT, "public/models/beatnet.onnx"),
+  ).href;
+  const wasmPaths = resolve(REPO_ROOT, "public/ort/") + "/";
 
   for (const track of files) {
     const { samples, sampleRate } = decodeAudio(track.path);
-    const rhythm = rhythmFromEssentia(essentia, samples);
+    const rhythm = await estimateRhythmWithBeatNet({
+      samples,
+      sampleRate,
+      modelUrl,
+      wasmPaths,
+    });
     const analysis = analyzePcm({ samples, sampleRate, rhythm });
     const drops = analysis.sections
       .filter((section) => section.kind === "drop")

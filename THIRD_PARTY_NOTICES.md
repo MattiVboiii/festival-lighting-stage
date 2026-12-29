@@ -4,18 +4,19 @@ Festival Lighting Studio bundles or depends on the following third-party softwar
 
 ## Runtime analysis assets
 
-### Essentia.js
+### BeatNet ONNX (via `@jgorset/beatnet`)
 
-- Package: `essentia.js`
-- License: AGPL-3.0
-- Use: local BPM, beat, and onset analysis
-- Notes: copied into `public/essentia` at install/build time
+- Package: `@jgorset/beatnet` (MIT TypeScript port)
+- Model weights: BeatNet model 1 (CC-BY-4.0; see package `licenses/BeatNet-CC-BY-4.0.txt`)
+- Preprocessing/DBN: madmom 0.16.1 algorithms (BSD-2-Clause; see package `licenses/madmom-BSD-2-Clause.txt`)
+- Use: local beat and downbeat tracking
+- Notes: ONNX file `public/models/beatnet.onnx` is downloaded at install/build time from the upstream BeatNet release
 
 ### ONNX Runtime Web
 
 - Package: `onnxruntime-web`
 - License: MIT
-- Use: local Silero VAD inference
+- Use: Silero VAD and BeatNet inference
 - Notes: copied into `public/ort` at install/build time
 
 ### Silero VAD
@@ -38,5 +39,4 @@ Festival Lighting Studio bundles or depends on the following third-party softwar
 | Dexie | Apache-2.0 |
 | Lucide | ISC |
 | Tailwind CSS | MIT |
-
-Development-only tools such as TypeScript, ESLint, and Vitest keep their own licenses in `node_modules`.
+| `@jgorset/beatnet` | MIT |

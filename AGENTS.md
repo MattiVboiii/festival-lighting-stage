@@ -24,7 +24,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - `src/renderer/` — Three.js stage and fixture visualization.
 - `src/core/project/` — project schema, serialization, show mutations.
 - `src/state/` — Zustand stores (project, analysis, playback, editor).
-- `public/` — copied runtime assets (Essentia worker, ONNX VAD) via `scripts/copy-runtime-assets.mjs`.
+- `public/` — copied runtime assets (ONNX Runtime WASM, BeatNet beat/downbeat model, Silero VAD) via `scripts/copy-runtime-assets.mjs`.
 
 ## Audio analysis pipeline
 
@@ -32,8 +32,8 @@ Signal flow:
 
 1. PCM mono at analysis rate (`analyzePcm` / `runFullAnalysis`).
 2. Frame features (`features.ts`): RMS, spectral bands, flux, per-hop arrays.
-3. Rhythm (`rhythm.ts`, optional Essentia `RhythmExtractor2013`): BPM candidates, `resolveTempo` (kick IOI, comb grid, octave disambiguation with backbeat vs four-on-the-floor), `refineBeatGrid` (origin lock, kick phase, 32-beat drift nudge).
-4. Bars (`bars.ts`): bar-aligned RMS, low, onset, vocal occupancy; drop/buildup ranges; bass dips for pre-drop breaks.
+3. Rhythm (`beatRhythm.ts`, `rhythm.ts`): BeatNet ONNX (`@jgorset/beatnet`, CC-BY-4.0 weights) on 22.05 kHz mono via `onnxruntime-web` WASM for beat and downbeat times; `finalizeBeatNetRhythm` applies octave disambiguation; `gridFromBeatNetRhythm` locks the grid to model beats/downbeats. Headless/tests/benchmarks use the same model from `public/models/beatnet.onnx` (downloaded at install). If BeatNet fails, `estimateRhythmFromFeatures` plus `resolveTempo` / `refineBeatGrid` DSP fallback runs.
+4. Bars (`bars.ts`): downbeat-aligned bar windows when BeatNet downbeats exist; bar-aligned RMS, low, onset, vocal occupancy; checkerboard SSM novelty (`ssmNovelty.ts`) for `barNoveltyPeaks`; drop/buildup ranges; bass dips for pre-drop breaks.
 5. Classification (`classify.ts`): heuristic kick/snare/hat/bass/synth/riser/impact; vocals from Silero VAD + harmonic heuristic when ML runs.
 6. Genre (`genre.ts`): `musicGenre` from BPM, backbeat, kick density, EDM build signatures, flat-RMS techno cues — not BPM-only.
 7. Sections (`sections.ts`, `structure.ts`, `hiphopStructure.ts`): EDM/hardstyle/techno use drop-aligned assembly; hip-hop uses verse/groove/break without forced drops; `fakeDrops.ts` tags hardstyle anti-climaxes.
@@ -43,7 +43,7 @@ Outputs land in `AudioAnalysis` (`audio/types.ts`, version 4+ includes `musicGen
 Pitfalls:
 
 - Do not commit audio fixtures. Use the gitignored `benchmark-tracks/` folder at the repo root (or `BENCHMARK_TRACKS` / CLI paths) with `scripts/benchmark-analysis.mts`.
-- Half/double tempo: trust `disambiguateTempoOctave` and backbeat on 65–110 BPM material.
+- Half/double tempo: prefer BeatNet beats; when using DSP fallback, trust `disambiguateTempoOctave` and backbeat on 65–110 BPM material.
 - Flat-RMS techno needs centroid/high-bar buildups, not only RMS dips.
 - Re-run `validateAudioAnalysis` after changing beat or section logic.
 

@@ -42,5 +42,5 @@ yarn-error.log*
 next-env.d.ts
 
 # copied analysis runtimes
-/public/essentia
 /public/ort
+/public/models/beatnet.onnx

@@ -601,13 +601,13 @@ export function analysisNotes(
       "Vocal regions use a spectral heuristic because the local VAD model was unavailable.",
     );
   }
-  if (analysis.engine.rhythm === "essentia.js") {
+  if (analysis.engine.rhythm === "beatnet-onnx") {
     notes.push(
-      "BPM combines Essentia.js with kick-interval checks and a fine tempo search, then beats are locked to a kick-aligned grid.",
+      "BPM and beat/downbeat times come from the local BeatNet ONNX model; bars align to downbeats when present and section boundaries use checkerboard SSM novelty on bar features.",
     );
   } else {
     notes.push(
-      "Essentia.js was unavailable, so BPM used kick-aware DSP and beats were locked to a kick-aligned grid.",
+      "BeatNet ONNX was unavailable, so BPM used kick-aware DSP, beats were locked to a kick-aligned grid, and section boundaries used checkerboard SSM novelty on bar features.",
     );
   }
   return notes;

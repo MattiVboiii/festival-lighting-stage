@@ -18,10 +18,12 @@ import {
   extractFrameFeatures,
   type FrameFeatures,
 } from "@/audio/analysis/features";
+import { gridFromBeatNetRhythm } from "@/audio/analysis/beatRhythm";
 import {
   detectKickTimes,
   detectTransients,
   estimateRhythmFromFeatures,
+  finalizeBeatNetRhythm,
   kickAlignedEnvelope,
   refineBeatGrid,
   resolveTempo,
@@ -215,11 +217,18 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
   const curves = curvesFromFeatures(features);
   const fallbackRhythm = estimateRhythmFromFeatures(features);
   const incoming = input.rhythm ?? fallbackRhythm;
-  const rhythm = resolveTempo({
-    features,
-    durationSeconds,
-    rhythm: incoming,
-  });
+  const rhythm =
+    incoming.engine === "beatnet-onnx"
+      ? finalizeBeatNetRhythm({
+          rhythm: incoming,
+          features,
+          durationSeconds,
+        })
+      : resolveTempo({
+          features,
+          durationSeconds,
+          rhythm: incoming,
+        });
   const transients = detectTransients(features);
   const onsetTimes =
     rhythm.onsets.length > 0 ? rhythm.onsets : fallbackRhythm.onsets;
@@ -234,15 +243,19 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
   const beatConfidence = normalizeConfidence(rhythm.bpmConfidence);
   const bpm = rhythm.bpm > 0 ? rhythm.bpm : fallbackRhythm.bpm;
   const onsetEnvelope = kickAlignedEnvelope(features);
-  const grid = refineBeatGrid({
-    bpm,
-    beats: rhythm.beats,
-    durationSeconds,
-    onsetEnvelope,
-    phaseEnvelope: features.lowFlux,
-    times: features.times,
-    kickTimes: detectKickTimes(features),
-  });
+  const kickTimesForGrid = detectKickTimes(features);
+  const grid =
+    incoming.engine === "beatnet-onnx" && rhythm.beats.length > 4
+      ? gridFromBeatNetRhythm({ rhythm, durationSeconds })
+      : refineBeatGrid({
+          bpm,
+          beats: rhythm.beats,
+          durationSeconds,
+          onsetEnvelope,
+          phaseEnvelope: features.lowFlux,
+          times: features.times,
+          kickTimes: kickTimesForGrid,
+        });
   const beats = toBeatEvents(grid.beats, beatConfidence);
   const kickTimes = kicksOnBeatGrid(grid.beats, features);
   const bars = extractBarFeatures({
@@ -254,6 +267,7 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
     features,
     vocalRegions: rawVocalRegions,
     kickTimes,
+    downbeatTimes: rhythm.downbeats,
   });
   const beatLow = beatLowEnvelope(grid.beats, features);
   const musicEndSeconds =

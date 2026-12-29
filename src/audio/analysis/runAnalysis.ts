@@ -1,6 +1,6 @@
+import { estimateRhythmWithBeatNet } from "@/audio/analysis/beatRhythm";
 import { estimateRhythmFromFeatures } from "@/audio/analysis/rhythm";
 import { extractFrameFeatures } from "@/audio/analysis/features";
-import { estimateRhythmOnMainThread } from "@/audio/analysis/loadEssentia";
 import { runFullAnalysis } from "@/audio/analysis/runFullAnalysis";
 import { throwIfAborted, yieldToMain } from "@/audio/analysis/yieldMain";
 import { ANALYSIS_SAMPLE_RATE } from "@/audio/formats";
@@ -13,8 +13,10 @@ export interface AnalysisProgress {
 }
 
 const WORKER_PING_MS = 1600;
-const RHYTHM_TIMEOUT_MS = 45000;
+const RHYTHM_TIMEOUT_MS = 120000;
 const ANALYSIS_TIMEOUT_MS = 180000;
+
+const BEATNET_MODEL_URL = "/models/beatnet.onnx";
 
 let activeWorker: Worker | null = null;
 let activeAbort: AbortController | null = null;
@@ -97,9 +99,12 @@ async function estimateRhythmInWorker(
 ): Promise<RhythmEstimate | null> {
   onProgress?.({
     progress: 0.04,
-    message: "Estimating BPM and beats with Essentia.js",
+    message: "Estimating BPM, beats, and downbeats with BeatNet ONNX",
   });
-  const worker = new Worker("/workers/essentia-rhythm.worker.js");
+  const worker = new Worker(
+    new URL("./beatnetRhythm.worker.ts", import.meta.url),
+    { type: "module" },
+  );
   const requestId = crypto.randomUUID();
   const copy = samples.slice();
 
@@ -118,7 +123,8 @@ async function estimateRhythmInWorker(
         requestId,
         samples: copy,
         sampleRate,
-        targetSampleRate: ANALYSIS_SAMPLE_RATE,
+        modelUrl: BEATNET_MODEL_URL,
+        wasmPaths: "/ort/",
       },
       [copy.buffer],
     );
@@ -127,8 +133,9 @@ async function estimateRhythmInWorker(
       bpm: result.bpm,
       bpmConfidence: result.bpmConfidence,
       beats: result.beats,
+      downbeats: result.downbeats,
       onsets: result.onsets,
-      engine: "essentia.js",
+      engine: "beatnet-onnx",
     };
   } catch {
     return null;
@@ -153,25 +160,25 @@ async function estimateRhythm(
 
   onProgress?.({
     progress: 0.12,
-    message: "Running Essentia.js on the main thread",
+    message: "Running BeatNet ONNX on the main thread",
   });
   try {
+    return await estimateRhythmWithBeatNet({
+      samples,
+      sampleRate,
+      modelUrl: BEATNET_MODEL_URL,
+      wasmPaths: "/ort/",
+    });
+  } catch {
+    onProgress?.({
+      progress: 0.16,
+      message: "BeatNet unavailable, using DSP rhythm fallback",
+    });
     const analysisSamples =
       sampleRate === ANALYSIS_SAMPLE_RATE
         ? samples
         : resampleLinear(samples, sampleRate, ANALYSIS_SAMPLE_RATE);
-    return await estimateRhythmOnMainThread(analysisSamples);
-  } catch {
-    onProgress?.({
-      progress: 0.16,
-      message: "Essentia unavailable, using DSP rhythm fallback",
-    });
-    const features = extractFrameFeatures(
-      sampleRate === ANALYSIS_SAMPLE_RATE
-        ? samples
-        : resampleLinear(samples, sampleRate, ANALYSIS_SAMPLE_RATE),
-      ANALYSIS_SAMPLE_RATE,
-    );
+    const features = extractFrameFeatures(analysisSamples, ANALYSIS_SAMPLE_RATE);
     return estimateRhythmFromFeatures(features);
   }
 }

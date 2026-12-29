@@ -1,4 +1,5 @@
 import type { FrameFeatures } from "@/audio/analysis/features";
+import { checkerboardNoveltyScores } from "@/audio/analysis/ssmNovelty";
 import type { VocalRegion } from "@/audio/types";
 
 export interface BassDip {
@@ -79,6 +80,78 @@ function vocalOccupancy(
   return Math.max(0, Math.min(1, covered / duration));
 }
 
+function pushBarSlice(input: {
+  samples: Float32Array;
+  sampleRate: number;
+  durationSeconds: number;
+  features: FrameFeatures;
+  vocalRegions: VocalRegion[];
+  kickTimes: number[];
+  clampedStart: number;
+  endSeconds: number;
+  index: number;
+}): BarFeatures | null {
+  const { clampedStart, endSeconds } = input;
+  if (endSeconds - clampedStart < 0.2) {
+    return null;
+  }
+  const sampleStart = Math.max(
+    0,
+    Math.floor(clampedStart * input.sampleRate),
+  );
+  const sampleEnd = Math.min(
+    input.samples.length,
+    Math.ceil(endSeconds * input.sampleRate),
+  );
+  let squareSum = 0;
+  let peak = 0;
+  for (let cursor = sampleStart; cursor < sampleEnd; cursor += 1) {
+    const sample = input.samples[cursor] ?? 0;
+    squareSum += sample * sample;
+    peak = Math.max(peak, Math.abs(sample));
+  }
+  const count = Math.max(1, sampleEnd - sampleStart);
+  const rms = Math.sqrt(squareSum / count);
+  const kicks = input.kickTimes.filter(
+    (time) => time >= clampedStart && time < endSeconds,
+  ).length;
+  return {
+    index: input.index,
+    startSeconds: clampedStart,
+    endSeconds,
+    rms,
+    rmsDb: toDb(rms),
+    crest: rms > 1e-9 ? peak / rms : 0,
+    low: averageFeature(
+      input.features.lowFrequencyEnergy,
+      input.features.times,
+      clampedStart,
+      endSeconds,
+    ),
+    lowMid: averageFeature(
+      input.features.lowMidFrequencyEnergy,
+      input.features.times,
+      clampedStart,
+      endSeconds,
+    ),
+    high: averageFeature(
+      input.features.highFrequencyEnergy,
+      input.features.times,
+      clampedStart,
+      endSeconds,
+    ),
+    flux: averageFeature(
+      input.features.spectralFlux,
+      input.features.times,
+      clampedStart,
+      endSeconds,
+    ),
+    onset: kicks / Math.max(0.001, endSeconds - clampedStart),
+    vocal: vocalOccupancy(input.vocalRegions, clampedStart, endSeconds),
+    slope: 0,
+  };
+}
+
 export function extractBarFeatures(input: {
   samples: Float32Array;
   sampleRate: number;
@@ -88,82 +161,69 @@ export function extractBarFeatures(input: {
   features: FrameFeatures;
   vocalRegions?: VocalRegion[];
   kickTimes?: number[];
+  downbeatTimes?: number[];
 }): BarFeatures[] {
+  const vocalRegions = input.vocalRegions ?? [];
+  const kickTimes = input.kickTimes ?? [];
+  const downbeatStarts = (input.downbeatTimes ?? [])
+    .filter((time) => time >= 0 && time < input.durationSeconds - 0.05)
+    .sort((a, b) => a - b);
+
   const barLength = Math.max(0.4, input.intervalSeconds * 4);
   const bars: BarFeatures[] = [];
-  let startSeconds = input.originSeconds;
-  while (startSeconds - barLength >= 0) {
-    startSeconds -= barLength;
-  }
 
-  let index = 0;
-  for (
-    let start = startSeconds;
-    start < input.durationSeconds - 0.05;
-    start += barLength
-  ) {
-    const clampedStart = Math.max(0, start);
-    const endSeconds = Math.min(input.durationSeconds, start + barLength);
-    if (endSeconds - clampedStart < 0.2) {
-      continue;
+  if (downbeatStarts.length >= 2) {
+    let index = 0;
+    for (let cursor = 0; cursor < downbeatStarts.length; cursor += 1) {
+      const clampedStart = downbeatStarts[cursor] ?? 0;
+      const next = downbeatStarts[cursor + 1] ?? input.durationSeconds;
+      const endSeconds = Math.min(input.durationSeconds, next);
+      const bar = pushBarSlice({
+        samples: input.samples,
+        sampleRate: input.sampleRate,
+        durationSeconds: input.durationSeconds,
+        features: input.features,
+        vocalRegions,
+        kickTimes,
+        clampedStart: Math.max(0, clampedStart),
+        endSeconds,
+        index,
+      });
+      if (bar) {
+        bars.push(bar);
+        index += 1;
+      }
+    }
+  } else {
+    let startSeconds = input.originSeconds;
+    while (startSeconds - barLength >= 0) {
+      startSeconds -= barLength;
     }
 
-    const sampleStart = Math.max(
-      0,
-      Math.floor(clampedStart * input.sampleRate),
-    );
-    const sampleEnd = Math.min(
-      input.samples.length,
-      Math.ceil(endSeconds * input.sampleRate),
-    );
-    let squareSum = 0;
-    let peak = 0;
-    for (let cursor = sampleStart; cursor < sampleEnd; cursor += 1) {
-      const sample = input.samples[cursor] ?? 0;
-      squareSum += sample * sample;
-      peak = Math.max(peak, Math.abs(sample));
+    let index = 0;
+    for (
+      let start = startSeconds;
+      start < input.durationSeconds - 0.05;
+      start += barLength
+    ) {
+      const clampedStart = Math.max(0, start);
+      const endSeconds = Math.min(input.durationSeconds, start + barLength);
+      const bar = pushBarSlice({
+        samples: input.samples,
+        sampleRate: input.sampleRate,
+        durationSeconds: input.durationSeconds,
+        features: input.features,
+        vocalRegions,
+        kickTimes,
+        clampedStart,
+        endSeconds,
+        index,
+      });
+      if (bar) {
+        bars.push(bar);
+        index += 1;
+      }
     }
-    const count = Math.max(1, sampleEnd - sampleStart);
-    const rms = Math.sqrt(squareSum / count);
-    const kicks = (input.kickTimes ?? []).filter(
-      (time) => time >= clampedStart && time < endSeconds,
-    ).length;
-    bars.push({
-      index,
-      startSeconds: clampedStart,
-      endSeconds,
-      rms,
-      rmsDb: toDb(rms),
-      crest: rms > 1e-9 ? peak / rms : 0,
-      low: averageFeature(
-        input.features.lowFrequencyEnergy,
-        input.features.times,
-        clampedStart,
-        endSeconds,
-      ),
-      lowMid: averageFeature(
-        input.features.lowMidFrequencyEnergy,
-        input.features.times,
-        clampedStart,
-        endSeconds,
-      ),
-      high: averageFeature(
-        input.features.highFrequencyEnergy,
-        input.features.times,
-        clampedStart,
-        endSeconds,
-      ),
-      flux: averageFeature(
-        input.features.spectralFlux,
-        input.features.times,
-        clampedStart,
-        endSeconds,
-      ),
-      onset: kicks / Math.max(0.001, endSeconds - clampedStart),
-      vocal: vocalOccupancy(input.vocalRegions ?? [], clampedStart, endSeconds),
-      slope: 0,
-    });
-    index += 1;
   }
 
   const lowPeak = Math.max(...bars.map((bar) => bar.low), 1e-9);
@@ -186,18 +246,17 @@ export function extractBarFeatures(input: {
 }
 
 function novelty(bars: BarFeatures[]): number[] {
-  return bars.map((bar, index) => {
+  const ssmScores = checkerboardNoveltyScores(bars);
+  return ssmScores.map((score, index) => {
+    const bar = bars[index];
     const previous = bars[index - 1];
-    if (!previous) {
-      return 0;
-    }
-    return (
-      Math.abs(bar.rms - previous.rms) * 1.5 +
-      Math.abs(bar.low - previous.low) * 1.2 +
-      Math.abs(bar.high - previous.high) * 0.6 +
-      Math.abs(bar.onset - previous.onset) * 0.25 +
-      Math.abs(bar.vocal - previous.vocal) * 0.4
-    );
+    const frameDelta =
+      !previous || !bar
+        ? 0
+        : Math.abs(bar.rms - previous.rms) * 0.55 +
+          Math.abs(bar.low - previous.low) * 0.35 +
+          Math.abs(bar.vocal - previous.vocal) * 0.2;
+    return score + frameDelta;
   });
 }
 
