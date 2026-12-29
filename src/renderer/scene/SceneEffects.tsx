@@ -23,13 +23,14 @@ export function SceneEffects() {
     next.addPass(new RenderPass(scene, camera));
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(
-        Math.max(1, Math.round(size.width * 0.5)),
-        Math.max(1, Math.round(size.height * 0.5)),
+        Math.max(1, Math.round(size.width * 0.55)),
+        Math.max(1, Math.round(size.height * 0.55)),
       ),
-      0.18,
-      0.38,
-      0.96,
+      0.28,
+      0.42,
+      0.88,
     );
+    bloom.threshold = 0.92;
     next.addPass(bloom);
     next.addPass(new OutputPass());
     return next;

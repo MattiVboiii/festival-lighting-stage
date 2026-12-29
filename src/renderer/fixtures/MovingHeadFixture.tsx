@@ -10,6 +10,7 @@ import type { Fixture, FixtureProfile, FixtureState } from "@/lighting/types";
 import { rgbToHex } from "@/renderer/coords";
 import { BeamCone } from "@/renderer/fixtures/BeamCone";
 import { FixtureAccentLight } from "@/renderer/fixtures/FixtureAccentLight";
+import { LensGlowSprite } from "@/renderer/fixtures/LensGlowSprite";
 import { getLiveFixtureState } from "@/state/playbackStore";
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
@@ -283,6 +284,13 @@ export function MovingHeadFixture({
                 beamAngle={profile.beamAngle}
               />
             ) : null}
+            <LensGlowSprite
+              fixtureId={fixture.id}
+              fallbackState={fixture.state}
+              radius={metrics.lensRadius * 1.1}
+              forward={metrics.headLength * 0.58}
+              strength={fixture.type === "moving-head-beam" ? 1.35 : 1}
+            />
             <FixtureAccentLight fixture={fixture} />
           </group>
         </group>

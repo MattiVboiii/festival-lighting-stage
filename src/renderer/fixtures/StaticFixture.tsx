@@ -10,6 +10,7 @@ import {
 import type { Fixture, FixtureProfile, FixtureState } from "@/lighting/types";
 import { rgbToHex } from "@/renderer/coords";
 import { FixtureAccentLight } from "@/renderer/fixtures/FixtureAccentLight";
+import { LensGlowSprite } from "@/renderer/fixtures/LensGlowSprite";
 import { getLiveFixtureState } from "@/state/playbackStore";
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
@@ -206,6 +207,12 @@ export function StaticFixture({ fixture, showBeam }: StaticFixtureProps) {
         ))}
         {showBeam ? (
           <group position={[0, 0, 0.14]} rotation={[Math.PI / 2, 0, 0]}>
+            <LensGlowSprite
+              fixtureId={fixture.id}
+              fallbackState={fixture.state}
+              radius={0.2}
+              strength={1.45}
+            />
             <FixtureAccentLight fixture={fixture} />
           </group>
         ) : null}

@@ -13,6 +13,8 @@ import {
   SKIP_SCENE_DEPTH,
   sceneDepthUniforms,
 } from "@/renderer/scene/sceneDepth";
+import { stageAtmosphereUniforms } from "@/renderer/scene/stageAtmosphere";
+import { GLSL_HASH_NOISE_FBM, GLSL_ROLLOFF } from "@/renderer/shaders/glslChunks";
 import { getStageTemplate } from "@/stage/templates";
 import { getLiveFixtureState } from "@/state/playbackStore";
 import { useProjectStore } from "@/state/projectStore";
@@ -51,10 +53,14 @@ void main() {
 
 const LASER_FRAGMENT = `
 ${SCENE_DEPTH_GLSL}
+${GLSL_HASH_NOISE_FBM}
+${GLSL_ROLLOFF}
 uniform vec3 uColor;
 uniform float uIntensity;
 uniform float uLength;
 uniform float uSoftness;
+uniform float uTime;
+uniform float uHaze;
 
 varying vec3 vLocalPosition;
 varying vec3 vWorldPosition;
@@ -70,14 +76,17 @@ void main() {
 
   float along = clamp(vLocalPosition.z / max(uLength, 0.001), 0.0, 1.0);
   float facing = abs(dot(normalize(vWorldNormal), normalize(vViewDir)));
-  float body = pow(facing, mix(0.22, 0.7, uSoftness));
-  float core = pow(facing, mix(3.4, 1.6, uSoftness));
-  float fade = pow(1.0 - along, 0.28);
-  float alpha = (body * 0.42 + core * 0.95) * fade * uIntensity;
-  if (alpha < 0.01) {
+  float body = pow(facing, mix(0.2, 0.65, uSoftness));
+  float core = pow(facing, mix(4.2, 1.8, uSoftness));
+  float fade = pow(1.0 - along, 0.24);
+  float scatter = 0.72 + 0.28 * fbm3(vWorldPosition * 0.38 + vec3(0.0, uTime * 0.12, uTime * 0.08));
+  float haze = mix(0.35, 1.0, uHaze);
+  float alpha = (body * 0.38 + core * 1.05) * fade * uIntensity * scatter * haze;
+  if (alpha < 0.008) {
     discard;
   }
-  gl_FragColor = vec4(uColor * (0.85 + core * 1.2), clamp(alpha, 0.0, 0.95));
+  vec3 light = softRolloff(uColor * (0.9 + core * 1.35), 2.2);
+  gl_FragColor = vec4(light, clamp(alpha, 0.0, 0.96));
 }
 `;
 
@@ -143,6 +152,8 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
       uIntensity: { value: initial.dimmer },
       uLength: { value: BEAM_LENGTH },
       uSoftness: { value: 0.08 },
+      uTime: stageAtmosphereUniforms.uTime,
+      uHaze: stageAtmosphereUniforms.uHaze,
       uDepthTexture: sceneDepthUniforms.uDepthTexture,
       uResolution: sceneDepthUniforms.uResolution,
       uInverseProjection: sceneDepthUniforms.uInverseProjection,
@@ -163,6 +174,8 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
       uIntensity: { value: initial.dimmer * 0.55 },
       uLength: { value: BEAM_LENGTH },
       uSoftness: { value: 0.82 },
+      uTime: stageAtmosphereUniforms.uTime,
+      uHaze: stageAtmosphereUniforms.uHaze,
       uDepthTexture: sceneDepthUniforms.uDepthTexture,
       uResolution: sceneDepthUniforms.uResolution,
       uInverseProjection: sceneDepthUniforms.uInverseProjection,

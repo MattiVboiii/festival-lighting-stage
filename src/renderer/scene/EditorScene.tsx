@@ -3,6 +3,7 @@
 import { CameraRig } from "@/renderer/camera/CameraRig";
 import { FixtureLayer } from "@/renderer/fixtures/FixtureLayer";
 import { SceneEffects } from "@/renderer/scene/SceneEffects";
+import { StageAtmosphere } from "@/renderer/scene/StageAtmosphere";
 import { SceneLighting } from "@/renderer/scene/SceneLighting";
 import { SKIP_SCENE_DEPTH } from "@/renderer/scene/sceneDepth";
 import { TransformGizmo } from "@/renderer/selection/TransformGizmo";
@@ -25,6 +26,7 @@ export function EditorScene() {
   return (
     <>
       <color attach="background" args={[environment.background]} />
+      <StageAtmosphere indoor={environment.indoor} />
       <Suspense fallback={null}>
         <SceneLighting
           indoor={environment.indoor}

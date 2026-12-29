@@ -12,6 +12,12 @@ import {
   SKIP_SCENE_DEPTH,
   sceneDepthUniforms,
 } from "@/renderer/scene/sceneDepth";
+import { stageAtmosphereUniforms } from "@/renderer/scene/stageAtmosphere";
+import {
+  GLSL_BEAM_PROFILE,
+  GLSL_HASH_NOISE_FBM,
+  GLSL_ROLLOFF,
+} from "@/renderer/shaders/glslChunks";
 import { getStageTemplate } from "@/stage/templates";
 import { getLiveFixtureState } from "@/state/playbackStore";
 import { useProjectStore } from "@/state/projectStore";
@@ -37,43 +43,29 @@ void main() {
 }
 `;
 
+const BEAM_MARCH_STEPS = 16;
+
 const BEAM_FRAGMENT = `
 ${SCENE_DEPTH_GLSL}
+${GLSL_HASH_NOISE_FBM}
+${GLSL_ROLLOFF}
+${GLSL_BEAM_PROFILE}
 uniform vec3 uColor;
 uniform float uIntensity;
 uniform float uTightness;
 uniform float uTime;
 uniform float uLength;
 uniform float uClipToHit;
+uniform float uHaze;
+uniform float uLensZ0;
+uniform float uFalloff;
+uniform float uExtinction;
 uniform vec3 uCameraLocal;
 uniform vec3 uHitPoint;
 uniform vec3 uHitNormal;
 uniform mat4 uModelMatrix;
 
 varying vec3 vLocalPosition;
-
-float hash(vec3 p) {
-  return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
-}
-
-float noise(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  float n000 = hash(i);
-  float n100 = hash(i + vec3(1.0, 0.0, 0.0));
-  float n010 = hash(i + vec3(0.0, 1.0, 0.0));
-  float n110 = hash(i + vec3(1.0, 1.0, 0.0));
-  float n001 = hash(i + vec3(0.0, 0.0, 1.0));
-  float n101 = hash(i + vec3(1.0, 0.0, 1.0));
-  float n011 = hash(i + vec3(0.0, 1.0, 1.0));
-  float n111 = hash(i + vec3(1.0, 1.0, 1.0));
-  return mix(
-    mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
-    mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y),
-    f.z
-  );
-}
 
 bool insideFiniteCone(vec3 p) {
   return p.y >= 0.0 && p.y <= 1.0 && dot(p.xz, p.xz) <= p.y * p.y;
@@ -165,16 +157,18 @@ void main() {
     discard;
   }
 
-  float stepSize = (span.y - span.x) / 12.0;
+  float stepSize = (span.y - span.x) / float(${BEAM_MARCH_STEPS});
   float transmittance = 1.0;
   vec3 scattered = vec3(0.0);
   vec3 lightAxis = vec3(0.0, 1.0, 0.0);
   float cosTheta = dot(-rayDir, lightAxis);
-  float g = 0.38;
-  float phase = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * cosTheta, 1e-3), 1.5);
+  float phase = henyeyGreenstein(cosTheta, 0.34);
   float sceneDist = sceneHitDistance();
+  float viewGrazing = 1.0 - smoothstep(0.02, 0.38, abs(dot(rayDir, lightAxis)));
+  float hullSoft = mix(0.55, 1.0, viewGrazing);
+  vec3 turbScroll = vec3(uTime * 0.05, uTime * 0.03, uTime * 0.04);
 
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < ${BEAM_MARCH_STEPS}; i++) {
     float t = span.x + (float(i) + 0.5) * stepSize;
     vec3 samplePos = rayOrigin + rayDir * t;
     if (!insideFiniteCone(samplePos)) {
@@ -193,45 +187,49 @@ void main() {
       if (sampleDist > sceneDist + 0.03) {
         continue;
       }
-      depthFade = 1.0 - smoothstep(sceneDist - 0.28, sceneDist + 0.02, sampleDist);
-      landing = 1.0 - smoothstep(0.0, 0.85, max(sceneDist - sampleDist, 0.0));
+      depthFade = 1.0 - smoothstep(sceneDist - 0.32, sceneDist + 0.02, sampleDist);
+      landing = 1.0 - smoothstep(0.0, 0.9, max(sceneDist - sampleDist, 0.0));
     }
 
-    float coneRadius = max(samplePos.y, 0.012);
+    float coneRadius = max(samplePos.y + uLensZ0, 0.015);
     float radial = length(samplePos.xz) / coneRadius;
-    float gaussian = exp(-radial * radial * uTightness);
-    float edgeFade = 1.0 - smoothstep(0.62, 0.98, radial);
-    float axial = 1.0 / (1.0 + samplePos.y * 0.55);
-    float sourceFade = smoothstep(0.0, 0.06, samplePos.y);
+    float profile = beamRadialProfile(radial) * exp(-radial * radial * (uTightness * 0.12));
+    float axialDist = samplePos.y * uLength;
+    float axial = 1.0 / (0.06 + axialDist * axialDist * uFalloff);
+    float sourceFade = smoothstep(0.0, 0.08, samplePos.y);
+    float endFade = 1.0 - smoothstep(0.78, 0.98, samplePos.y);
     float contact = 1.0;
     if (uClipToHit > 0.5) {
       float planeDistance = dot(worldPos - uHitPoint, uHitNormal);
-      contact = smoothstep(0.0, 0.22, planeDistance);
-      contact = mix(0.55, 1.0, contact);
+      contact = smoothstep(0.0, 0.26, planeDistance);
+      contact = mix(0.5, 1.0, contact);
     } else {
-      contact = 1.0 - smoothstep(0.82, 1.0, samplePos.y);
+      contact = endFade;
     }
     contact *= depthFade;
-    contact *= 1.0 + landing * 1.85;
+    contact *= 1.0 + landing * 2.1;
 
-    float dust = 0.86 + 0.14 * noise(samplePos * vec3(5.0, 3.0, 5.0) * uLength * 0.08 + vec3(0.0, uTime * 0.08, 0.0));
-    float density = gaussian * edgeFade * axial * sourceFade * contact * dust;
+    vec3 noisePos = worldPos * 0.11 + turbScroll;
+    float turbulence = 0.78 + 0.22 * fbm3(noisePos);
+    float density = profile * axial * sourceFade * contact * turbulence * uHaze * hullSoft;
     float stepWorld = stepSize * uLength;
-    float extinction = density * stepWorld * 0.92 * uIntensity;
+    float extinction = density * stepWorld * 0.85 * uIntensity;
     float absorbed = 1.0 - exp(-extinction);
-    scattered += absorbed * transmittance * uColor * (0.72 + phase * 0.55);
+    float towardCam = exp(-uExtinction * sampleDist * 0.018);
+    scattered += absorbed * transmittance * towardCam * uColor * (0.68 + phase * 0.62);
     transmittance *= exp(-extinction);
-    if (transmittance < 0.02) {
+    if (transmittance < 0.015) {
       break;
     }
   }
 
   float alpha = 1.0 - transmittance;
-  if (alpha < 0.008) {
+  if (alpha < 0.006) {
     discard;
   }
 
-  gl_FragColor = vec4(scattered, clamp(alpha, 0.0, 0.42));
+  vec3 outLight = softRolloff(scattered, 1.8);
+  gl_FragColor = vec4(outLight, clamp(alpha, 0.0, 0.48));
 }
 `;
 
@@ -325,6 +323,26 @@ function beamPoolRadius(
   }
 }
 
+function beamLensRadius(type: FixtureType): number {
+  switch (type) {
+    case "moving-head-beam":
+      return 0.11;
+    case "moving-head-spot":
+      return 0.14;
+    case "moving-head-wash":
+      return 0.16;
+    case "led-bar":
+    case "led-strip":
+      return 0.09;
+    case "blinder":
+      return 0.2;
+    case "strobe":
+      return 0.18;
+    case "laser":
+      return 0.04;
+  }
+}
+
 function beamPoolIntensity(
   type: FixtureType,
   dimmer: number,
@@ -375,6 +393,10 @@ export function BeamCone({
       uTime: { value: 0 },
       uLength: { value: range },
       uClipToHit: { value: 0 },
+      uHaze: stageAtmosphereUniforms.uHaze,
+      uLensZ0: { value: 0.04 },
+      uFalloff: { value: 0.028 },
+      uExtinction: { value: 0.11 },
       uCameraLocal: { value: new THREE.Vector3() },
       uHitPoint: { value: new THREE.Vector3() },
       uHitNormal: { value: new THREE.Vector3(0, 1, 0) },
@@ -411,6 +433,9 @@ export function BeamCone({
     const proxyRadius = Math.tan(halfAngle) * range * PROXY_OVERSIZE;
     mesh.scale.set(proxyRadius, range, proxyRadius);
     if (material) {
+      const lensRadius = beamLensRadius(type);
+      material.uniforms.uLensZ0.value = lensRadius / Math.max(range, 0.5);
+      material.uniforms.uHaze = stageAtmosphereUniforms.uHaze;
       material.uniforms.uDepthTexture = sceneDepthUniforms.uDepthTexture;
       material.uniforms.uResolution = sceneDepthUniforms.uResolution;
       material.uniforms.uInverseProjection =
@@ -418,7 +443,7 @@ export function BeamCone({
       material.uniforms.uInverseView = sceneDepthUniforms.uInverseView;
       material.uniforms.uHasDepth = sceneDepthUniforms.uHasDepth;
     }
-  }, [beamAngle, range]);
+  }, [beamAngle, range, type]);
 
   useFrame(({ camera, clock }) => {
     const state = getLiveFixtureState(fixtureId) ?? fallbackState;
@@ -479,6 +504,8 @@ export function BeamCone({
       Math.max(proxyLength, 0.2),
       Math.max(proxyRadius, 0.02),
     );
+    material.uniforms.uLensZ0.value =
+      beamLensRadius(type) / Math.max(proxyLength, 0.5);
     mesh.updateWorldMatrix(true, false);
 
     scratchCamera.copy(camera.position);

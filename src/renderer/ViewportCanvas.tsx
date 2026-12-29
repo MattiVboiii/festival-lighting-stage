@@ -5,6 +5,7 @@ import { configureViewportShadows } from "@/renderer/scene/SceneLighting";
 import { useSelectionStore } from "@/state/selectionStore";
 import { AUDIENCE_CAMERA_POSITION } from "@/state/viewportStore";
 import { Canvas } from "@react-three/fiber";
+import * as THREE from "three";
 
 export function ViewportCanvas() {
   const clear = useSelectionStore((state) => state.clear);
@@ -18,7 +19,8 @@ export function ViewportCanvas() {
         antialias: true,
         alpha: false,
         powerPreference: "high-performance",
-        toneMappingExposure: 1.06,
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.08,
       }}
       camera={{
         position: [
@@ -31,6 +33,8 @@ export function ViewportCanvas() {
         far: 400,
       }}
       onCreated={({ gl }) => {
+        gl.toneMapping = THREE.ACESFilmicToneMapping;
+        gl.toneMappingExposure = 1.08;
         configureViewportShadows(gl);
       }}
       onPointerMissed={() => {
