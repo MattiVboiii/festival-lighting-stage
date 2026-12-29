@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEditorStore } from "@/state/editorStore";
+import Link from "next/link";
 
 const SHORTCUTS = [
   ["Space", "Play or pause"],
@@ -36,7 +36,9 @@ export function HelpDialog() {
         </div>
         <p className="mt-2 text-xs leading-5 text-zinc-400">
           Load a song, analyze it, generate a show, then press Space to preview.
-          Drag section edges on the timeline if the detected song form is off.
+          Export the fixture cue sheet for a full list of what each fixture does
+          and when. Drag section edges on the timeline if the detected song form
+          is off.
         </p>
         <ul className="mt-3 space-y-1 text-xs text-zinc-300">
           {SHORTCUTS.map(([keys, action]) => (
@@ -44,7 +46,9 @@ export function HelpDialog() {
               key={keys}
               className="flex items-center justify-between rounded-sm border border-zinc-800 bg-[#101318] px-2 py-1.5"
             >
-              <span className="font-mono text-[11px] text-amber-200">{keys}</span>
+              <span className="font-mono text-[11px] text-amber-200">
+                {keys}
+              </span>
               <span className="text-zinc-400">{action}</span>
             </li>
           ))}

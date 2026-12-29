@@ -16,12 +16,26 @@ import {
   changeSectionKind,
   updateShowSettings,
 } from "@/core/project/showMutations";
+import {
+  exportFixtureCueSheetText,
+  fixtureCueSheetFileName,
+} from "@/lighting/show/cueSheet";
 import { useAnalysisStore } from "@/state/analysisStore";
 import { usePlaybackStore } from "@/state/playbackStore";
 import { useProjectStore } from "@/state/projectStore";
 import { AnalysisTimeline } from "@/ui/editor/music/AnalysisTimeline";
 import { Pause, Play, SkipBack } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
+
+function downloadTextFile(fileName: string, contents: string): void {
+  const blob = new Blob([contents], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 const SECTION_KINDS: SongSectionKind[] = [
   "intro",
@@ -83,7 +97,7 @@ export function MusicStudio() {
   };
 
   return (
-    <div className="flex h-[320px] flex-col border-t border-zinc-800">
+    <div className="flex h-[352px] flex-col border-t border-zinc-800">
       <div className="flex h-8 items-center gap-1 border-b border-zinc-800 px-2">
         <button
           type="button"
@@ -208,6 +222,23 @@ export function MusicStudio() {
               }
             >
               Regenerate with new seed
+            </button>
+            <button
+              type="button"
+              className="h-7 rounded-sm border border-zinc-700 text-[11px] hover:bg-zinc-800 disabled:opacity-40"
+              disabled={!generated || !project}
+              onClick={() => {
+                if (!project) {
+                  return;
+                }
+                const text = exportFixtureCueSheetText(project);
+                if (!text) {
+                  return;
+                }
+                downloadTextFile(fixtureCueSheetFileName(project.name), text);
+              }}
+            >
+              Export cue sheet
             </button>
           </div>
           {analysisStatus === "analyzing" || analysisStatus === "decoding" ? (

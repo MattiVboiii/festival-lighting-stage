@@ -12,7 +12,7 @@ Local-first 3D festival lighting editor with music analysis and automatic show g
 4. Analyze the song locally.
 5. Review beats, energy, kicks, vocals, and song sections. Drag section edges to correct boundaries.
 6. Generate a lighting show and preview it in the viewport.
-7. Pause, seek, regenerate with a new seed, and adjust intensity, movement, and strobe amount.
+7. Pause, seek, regenerate with a new seed, adjust intensity, movement, and strobe amount, and export a fixture cue sheet.
 8. Reload the project later from this browser. The song, analysis, and generated show restore from IndexedDB.
 
 ## Safety
