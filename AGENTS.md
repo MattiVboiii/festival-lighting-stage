@@ -42,7 +42,7 @@ Outputs land in `AudioAnalysis` (`audio/types.ts`, version 4+ includes `musicGen
 
 Pitfalls:
 
-- Do not commit audio fixtures; use `scripts/benchmark-analysis.mts` with `BENCHMARK_TRACKS` pointing at an unzip directory.
+- Do not commit audio fixtures. Use the gitignored `benchmark-tracks/` folder at the repo root (or `BENCHMARK_TRACKS` / CLI paths) with `scripts/benchmark-analysis.mts`.
 - Half/double tempo: trust `disambiguateTempoOctave` and backbeat on 65–110 BPM material.
 - Flat-RMS techno needs centroid/high-bar buildups, not only RMS dips.
 - Re-run `validateAudioAnalysis` after changing beat or section logic.
@@ -64,7 +64,9 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
-BENCHMARK_TRACKS=/tmp/festival-bench npx tsx scripts/benchmark-analysis.mts
+mkdir -p benchmark-tracks   # copy local MP3/WAV/FLAC here (never committed)
+npx tsx scripts/benchmark-analysis.mts
+# or: BENCHMARK_TRACKS=/other/path npx tsx scripts/benchmark-analysis.mts [paths...]
 ```
 
 ## Invariants
