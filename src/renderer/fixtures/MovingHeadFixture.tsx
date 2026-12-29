@@ -225,7 +225,7 @@ export function MovingHeadFixture({
               fixtureId={fixture.id}
               fallbackState={fixture.state}
               radius={metrics.lensRadius * 1.25}
-              strength={fixture.type === "moving-head-beam" ? 2.6 : 2}
+              strength={fixture.type === "moving-head-beam" ? 1.35 : 1.05}
             />
             <FixtureAccentLight fixture={fixture} />
           </group>

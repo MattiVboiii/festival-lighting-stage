@@ -123,12 +123,6 @@ export function StaticFixture({ fixture, profile, showBeam }: StaticFixtureProps
         })}
         {showBeam ? (
           <group position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]}>
-            <BeamCone
-              type={fixture.type}
-              fixtureId={fixture.id}
-              fallbackState={fixture.state}
-              beamAngle={profile.beamAngle}
-            />
             <FixtureAccentLight fixture={fixture} />
           </group>
         ) : null}
@@ -169,17 +163,11 @@ export function StaticFixture({ fixture, profile, showBeam }: StaticFixtureProps
         ))}
         {showBeam ? (
           <group position={[0, 0, 0.15]} rotation={[Math.PI / 2, 0, 0]}>
-            <BeamCone
-              type={fixture.type}
-              fixtureId={fixture.id}
-              fallbackState={fixture.state}
-              beamAngle={profile.beamAngle}
-            />
             <LensGlowSprite
               fixtureId={fixture.id}
               fallbackState={fixture.state}
-              radius={0.28}
-              strength={3.2}
+              radius={0.14}
+              strength={1.15}
             />
             <FixtureAccentLight fixture={fixture} />
           </group>

@@ -86,13 +86,13 @@ void main() {
   float core = pow(facing, mix(6.5, 2.4, uSoftness));
   float fade = pow(1.0 - along, 0.2);
   float scatter = mix(1.0, 0.9 + 0.1 * fbm3(vWorldPosition * 0.32 + vec3(0.0, uTime * 0.14, uTime * 0.09)), 0.45);
-  float haze = 0.68 + uHaze * 0.55;
-  float alpha = (body * 0.52 + core * 1.75) * fade * uIntensity * scatter * haze;
+  float haze = 0.85 + uHaze * 0.1;
+  float alpha = (body * 0.42 + core * 1.15) * fade * uIntensity * scatter * haze;
   if (alpha < 0.006) {
     discard;
   }
-  vec3 light = softRolloff(uColor * (1.15 + core * 2.25), 7.5);
-  gl_FragColor = vec4(light, clamp(alpha, 0.0, 0.98));
+  vec3 light = softRolloff(uColor * (0.95 + core * 1.35), 8.5);
+  gl_FragColor = vec4(light, clamp(alpha, 0.0, 0.42));
 }
 `;
 
@@ -238,8 +238,8 @@ export function LaserFixture({ fixture }: LaserFixtureProps) {
       material.uniforms.uColor.value.copy(scratchColor);
       material.uniforms.uIntensity.value =
         material.uniforms.uSoftness.value > 0.4
-          ? state.dimmer * 0.55
-          : state.dimmer * 1.65;
+          ? state.dimmer * 0.35
+          : state.dimmer * 0.95;
     });
     beams.visible = state.dimmer > 0.03;
     const fan = 0.08 + state.zoom * 0.22;

@@ -8,8 +8,8 @@ export const stageAtmosphereUniforms = {
 
 export function updateStageAtmosphere(elapsedSeconds: number, indoor: boolean): void {
   stageAtmosphereUniforms.uTime.value = elapsedSeconds;
-  const base = indoor ? 0.92 : 0.78;
-  const breathe = 0.06 * Math.sin(elapsedSeconds * 0.14);
+  const base = indoor ? 1 : 0.92;
+  const breathe = 0.03 * Math.sin(elapsedSeconds * 0.14);
   stageAtmosphereUniforms.uHaze.value = base + breathe;
 }
 

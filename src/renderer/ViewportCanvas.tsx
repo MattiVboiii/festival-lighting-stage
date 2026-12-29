@@ -20,7 +20,7 @@ export function ViewportCanvas() {
         alpha: false,
         powerPreference: "high-performance",
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 0.9,
+        toneMappingExposure: 0.95,
       }}
       camera={{
         position: [
@@ -34,7 +34,7 @@ export function ViewportCanvas() {
       }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 0.9;
+        gl.toneMappingExposure = 0.95;
         configureViewportShadows(gl);
       }}
       onPointerMissed={() => {
