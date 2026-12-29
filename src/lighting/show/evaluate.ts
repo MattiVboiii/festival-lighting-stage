@@ -1,6 +1,8 @@
 import { clamp, clamp01, type Rgb } from "@/core/math";
 import { lastBeatIndex } from "@/lighting/show/beatSync";
 import { applyMusicalPerformance } from "@/lighting/show/musicalFeel";
+import { clampStateAim } from "@/lighting/show/paths/limits";
+import { evaluateTrajectory } from "@/lighting/show/paths/trajectories";
 import {
   beatPhaserLevel,
   spreadPhase,
@@ -12,6 +14,11 @@ import {
   lookFromPhase,
   type PositionLook,
 } from "@/lighting/show/positions";
+import { hashToUnit, fnv1a32 } from "@/lighting/show/score/hash";
+import {
+  activeCompiledEffects,
+  compileShow,
+} from "@/lighting/show/runtime";
 import type {
   GeneratedLightingShow,
   LightingEffect,
@@ -43,13 +50,6 @@ function envelope(effect: LightingEffect, timeSeconds: number): number {
   return Math.min(attack, release);
 }
 
-function fixtureOrder(fixtures: Fixture[], fixtureIds: string[]): Fixture[] {
-  const selected = new Set(fixtureIds);
-  return fixtures
-    .filter((fixture) => selected.has(fixture.id))
-    .sort((a, b) => a.position.x - b.position.x || a.position.z - b.position.z);
-}
-
 function restingState(): FixtureState {
   return {
     pan: 0,
@@ -63,6 +63,23 @@ function restingState(): FixtureState {
   };
 }
 
+function seededAim(
+  effect: LightingEffect,
+  fixture: Fixture,
+  index: number,
+  count: number,
+  timeSeconds: number,
+  movement: number,
+): { pan: number; tilt: number } {
+  const slot = Math.floor(timeSeconds * Math.max(0.25, effect.speed) * 2);
+  const unit = hashToUnit(
+    fnv1a32(`${effect.id}:${fixture.id}:${index}:${slot}:${effect.phase}`),
+  );
+  const looks: PositionLook[] = ["fan", "cross", "aerial", "audience", "center"];
+  const look = looks[Math.floor(unit * looks.length) % looks.length] ?? "fan";
+  return aimForPositionLook(look, fixture, index, count, movement);
+}
+
 function applyEffect(
   state: FixtureState,
   fixture: Fixture,
@@ -72,10 +89,11 @@ function applyEffect(
   weight: number,
   settings: ShowGenerationSettings,
   show: GeneratedLightingShow,
+  fixtureIndex?: number,
 ): FixtureState {
   const index = Math.max(
     0,
-    ordered.findIndex((entry) => entry.id === fixture.id),
+    fixtureIndex ?? ordered.findIndex((entry) => entry.id === fixture.id),
   );
   const count = Math.max(1, ordered.length);
   const t = (timeSeconds - effect.startSeconds) * effect.speed;
@@ -111,7 +129,7 @@ function applyEffect(
   };
   const offsetAim = (panDelta: number, tiltDelta: number) => {
     next.pan = state.pan + panDelta * weight;
-    next.tilt = Math.max(0, Math.min(90, state.tilt + tiltDelta * weight));
+    next.tilt = state.tilt + tiltDelta * weight;
   };
 
   switch (effect.type) {
@@ -122,6 +140,27 @@ function applyEffect(
     case "position":
       holdLook(lookFromPhase(effect.phase));
       return next;
+    case "trajectory": {
+      if (!effect.trajectory) {
+        holdLook("fan");
+        return next;
+      }
+      const aim = evaluateTrajectory({
+        trajectory: effect.trajectory,
+        fixture,
+        index,
+        count,
+        timeSeconds,
+        startSeconds: effect.startSeconds,
+        durationSeconds: effect.durationSeconds,
+        movementScale: settings.movementScale,
+        spread,
+      });
+      blendAim(aim.pan, aim.tilt);
+      next.dimmer = Math.max(next.dimmer, intensity);
+      next.color = mixColor(next.color, effect.color, 0.55);
+      return next;
+    }
     case "circle": {
       const angle =
         t * Math.PI * 2 +
@@ -189,15 +228,19 @@ function applyEffect(
       next.color = on ? effect.color : effect.secondaryColor;
       return next;
     }
-    case "random":
-      holdLook("center");
+    case "random": {
+      const aim = seededAim(effect, fixture, index, count, timeSeconds, movement);
+      blendAim(aim.pan, aim.tilt);
+      next.dimmer = Math.max(next.dimmer, intensity);
+      next.color = mixColor(next.color, effect.color, 0.7);
       return next;
+    }
     case "strobe-burst": {
       const amount = clamp01(settings.strobeAmount);
       if (amount < 0.02) {
         return next;
       }
-      const flashesPerSecond = Math.max(1, effect.speed);
+      const flashesPerSecond = Math.min(12, Math.max(1, effect.speed));
       const halfPeriod = 1 / (flashesPerSecond * 2);
       const origin = beatTimes.length > 0 ? beatOrigin : effect.startSeconds;
       const open =
@@ -253,22 +296,29 @@ function applyEffect(
   }
 }
 
+function effectPass(type: LightingEffect["type"]): number {
+  if (type === "blackout") {
+    return 3;
+  }
+  if (type === "strobe-burst") {
+    return 2;
+  }
+  if (type === "pulse" || type === "impact" || type === "blinder-hit") {
+    return 1;
+  }
+  return 0;
+}
+
 export function evaluateShowAtTime(
   show: GeneratedLightingShow,
   fixtures: readonly Fixture[],
   timeSeconds: number,
   settings: ShowGenerationSettings = show.settings,
 ): Record<string, FixtureState> {
-  const drivenIds = new Set<string>();
-  for (const effect of show.effects) {
-    for (const fixtureId of effect.fixtureIds) {
-      drivenIds.add(fixtureId);
-    }
-  }
-
+  const compiled = compileShow(show, fixtures);
   const states: Record<string, FixtureState> = {};
   for (const fixture of fixtures) {
-    states[fixture.id] = drivenIds.has(fixture.id)
+    states[fixture.id] = compiled.drivenIds.has(fixture.id)
       ? restingState()
       : {
           ...fixture.state,
@@ -277,53 +327,41 @@ export function evaluateShowAtTime(
   }
 
   const time = clamp(timeSeconds, 0, Math.max(show.durationSeconds, 0));
-  const applyActive = (effect: LightingEffect) => {
-    const weight = envelope(effect, time);
+  const active = activeCompiledEffects(compiled, time).sort(
+    (a, b) => effectPass(a.effect.type) - effectPass(b.effect.type),
+  );
+
+  for (const entry of active) {
+    const weight = envelope(entry.effect, time);
     if (weight <= 0) {
-      return;
+      continue;
     }
-    const ordered = fixtureOrder([...fixtures], effect.fixtureIds);
-    for (const fixture of ordered) {
+    for (const fixture of entry.ordered) {
       const current = states[fixture.id] ?? restingState();
       states[fixture.id] = applyEffect(
         current,
         fixture,
-        ordered,
-        effect,
+        entry.ordered,
+        entry.effect,
         time,
         weight,
         settings,
         show,
+        entry.indexById.get(fixture.id),
       );
-    }
-  };
-  for (const effect of show.effects) {
-    if (effect.type !== "blackout" && effect.type !== "strobe-burst") {
-      applyActive(effect);
-    }
-  }
-  for (const effect of show.effects) {
-    if (effect.type === "strobe-burst") {
-      applyActive(effect);
-    }
-  }
-  for (const effect of show.effects) {
-    if (effect.type === "blackout") {
-      applyActive(effect);
     }
   }
 
-  applyMusicalPerformance(states, fixtures, show, time, drivenIds);
+  applyMusicalPerformance(states, fixtures, show, time, compiled.drivenIds);
 
   for (const fixture of fixtures) {
     const state = states[fixture.id];
     if (!state) {
       continue;
     }
-    if (fixture.type === "moving-head-spot") {
-      state.pan = fixture.state.pan;
-      state.tilt = fixture.state.tilt;
-    }
+    const clamped = clampStateAim(fixture, state);
+    state.pan = clamped.pan;
+    state.tilt = clamped.tilt;
     state.dimmer = clamp01(state.dimmer);
     state.strobe = clamp01(state.strobe);
     state.color = {

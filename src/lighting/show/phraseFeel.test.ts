@@ -92,5 +92,29 @@ describe("phrase feel", () => {
     expect(loud.low).toBeGreaterThan(quiet.low);
     expect(loud.kickRate).toBeGreaterThan(quiet.kickRate);
     expect(quiet.vocal).toBeGreaterThan(loud.vocal);
+    expect(loud.shape).toBeDefined();
+    expect(loud.energySlope).toBeDefined();
+  });
+
+  it("distinguishes a rising window from a falling window", () => {
+    const rising = measurePhraseFeel(
+      analysisStub({
+        dynamicIntensity: curve([0.15, 0.22, 0.34, 0.48, 0.62, 0.78, 0.88, 0.94]),
+        rmsEnergy: curve([0.15, 0.22, 0.34, 0.48, 0.62, 0.78, 0.88, 0.94]),
+      }),
+      0,
+      4,
+    );
+    const falling = measurePhraseFeel(
+      analysisStub({
+        dynamicIntensity: curve([0.94, 0.88, 0.78, 0.62, 0.48, 0.34, 0.22, 0.15]),
+        rmsEnergy: curve([0.94, 0.88, 0.78, 0.62, 0.48, 0.34, 0.22, 0.15]),
+      }),
+      0,
+      4,
+    );
+    expect(rising.energySlope ?? 0).toBeGreaterThan(falling.energySlope ?? 0);
+    expect(rising.shape).toBe("building");
+    expect(falling.shape).toBe("decaying");
   });
 });

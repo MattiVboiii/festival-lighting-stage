@@ -104,6 +104,42 @@ export function createFestivalFormTrack(): Float32Array {
   return samples;
 }
 
+export function createGenreTrack(options: {
+  bpm: number;
+  durationSeconds?: number;
+  dropStart?: number;
+  hatRate?: number;
+}): Float32Array {
+  const sampleRate = TEST_SAMPLE_RATE;
+  const durationSeconds = options.durationSeconds ?? 32;
+  const samples = new Float32Array(Math.floor(durationSeconds * sampleRate));
+  const interval = 60 / options.bpm;
+  const dropStart = options.dropStart ?? 16;
+  const hatRate = options.hatRate ?? 2;
+
+  for (let beat = 0; beat * interval < durationSeconds; beat += 1) {
+    const time = beat * interval;
+    const start = Math.floor(time * sampleRate);
+    const amp = time < 8 ? 0.12 : time < dropStart ? 0.28 : 0.92;
+    for (let index = 0; index < 1400 && start + index < samples.length; index += 1) {
+      const envelope = Math.exp(-index / 240);
+      samples[start + index] +=
+        Math.sin((2 * Math.PI * 52 * index) / sampleRate) * envelope * amp;
+    }
+    for (let hat = 1; hat < hatRate; hat += 1) {
+      const hatStart = Math.floor((time + (interval * hat) / hatRate) * sampleRate);
+      for (let index = 0; index < 400 && hatStart + index < samples.length; index += 1) {
+        samples[hatStart + index] +=
+          Math.sin((2 * Math.PI * 6200 * index) / sampleRate) *
+          Math.exp(-index / 80) *
+          amp *
+          0.18;
+      }
+    }
+  }
+  return samples;
+}
+
 export function createStructuredTrack(): Float32Array {
   const sampleRate = TEST_SAMPLE_RATE;
   const durationSeconds = 16;

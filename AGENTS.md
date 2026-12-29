@@ -50,11 +50,11 @@ Pitfalls:
 ## DMX lighting engine
 
 - **Fixtures** — `lighting/inventory.ts`, profiles, groups; moving heads, wash, bars, lasers, strobes, blinders.
-- **Show generation** — `lighting/show/generate.ts` orchestrates coordinated phrase looks (`looks.ts` + `choreography.ts` + `rigLooks.ts`) and transient events (kicks, snares, dips, drop hits). Each phrase is one rig cue: cast, positions, brightness, toggle/chase spread, and strobe rate are chosen together so beams, washes, spots, bars, and lasers read as one picture.
+- **Show generation** — `lighting/show/generate.ts` orchestrates procedural choreography (`compose/show.ts`, `score/features.ts`, `score/fingerprint.ts`, `paths/trajectories.ts`) and budgeted accents (`compose/accents.ts`). Named looks in `rigLooks.ts` remain optional artistic building blocks. Each phrase is one composition: group roles, spatial mode, trajectory family, colors, and accent budget are chosen from song features so beams, washes, spots, bars, and lasers read as one picture.
 - **Phasers** — `lighting/show/phaser.ts`: spread modes (`wings2`, odd-even, left-right, forward-back), transitions (sine, linear, snap, PWM), beat-width steps; applied in `evaluate.ts`. `makeEffect` stores spread, transition, and beat width on the effect.
-- **Palettes** — `genre.ts`: one primary + one accent + white + amber per genre; phrase color swaps every two phrases, not every beat.
-- **Genre sequences** — `genreSequences.ts` gates strobes by section and genre. Build-ups use `cueForBuildup` in `choreography.ts`: four-beat phrases that open sparse and aerial, then add spots, chase faster, and brighten toward white before the drop. Late build-ups and drops strobe moving heads, washes, and dedicated strobes with short `strobe-burst` hits whose rate comes from the phrase cue.
-- **Rules** — no continuous strobes with full lasers; strobes/lasers gated by section and genre; hip-hop uses beats 2 and 4 for accents, not every kick. Moving heads and washes shutter on those strobe bursts instead of sweeping through drops. Song identity (BPM, duration, section count, seed) rotates named looks so consecutive tracks do not reuse the same sequence.
+- **Palettes** — `genre.ts` plus `compose/color.ts`: one primary + one accent + white + amber per genre, then a song-fingerprint identity shift. Color follows section mood and energy rather than swapping every two phrases.
+- **Genre sequences** — `genreSequences.ts` gates strobes by section and genre. Build-ups still open sparse and aerial, then add spots, chase faster, and brighten toward white before the drop. Strobes are selected hits with cooldown and rate limits, not beat-by-beat bursts.
+- **Rules** — no continuous strobes with full lasers; strobes/lasers gated by section and genre; hip-hop uses beats 2 and 4 for accents, not every kick. Moving heads and washes shutter on those strobe bursts instead of sweeping through drops. Song identity comes from an analysis-content fingerprint so consecutive tracks do not reuse the same choreography.
 
 ## Commands
 
@@ -66,6 +66,7 @@ npm test
 npm run build
 mkdir -p benchmark-tracks   # copy local MP3/WAV/FLAC here (never committed)
 npx tsx scripts/benchmark-analysis.mts
+npx tsx scripts/benchmark-show.mts
 # or: BENCHMARK_TRACKS=/other/path npx tsx scripts/benchmark-analysis.mts [paths...]
 ```
 
@@ -75,3 +76,5 @@ npx tsx scripts/benchmark-analysis.mts
 - Song sections are contiguous, start at 0, end at track duration, always include intro/outro labels.
 - Beat grid timestamps are monotonic and within duration.
 - Generated shows bump `SHOW_SCHEMA_VERSION` when effect schema changes; older projects regenerate on load if analysis is present.
+- Song fingerprints must ignore filename, path, timestamps, and random IDs.
+- Trajectory evaluation uses absolute show time so seeking stays deterministic.

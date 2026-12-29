@@ -1,6 +1,13 @@
 import type { MusicGenre, SongSection } from "@/audio/types";
 import { clamp01, type Rgb } from "@/core/math";
-import type { PhraseFeel } from "@/lighting/show/phraseFeel";
+import {
+  composePhraseCue,
+  type ProceduralCue,
+} from "@/lighting/show/compose/cues";
+import {
+  completePhraseFeel,
+  type PhraseFeel,
+} from "@/lighting/show/phraseFeel";
 import {
   layer,
   offLayer,
@@ -14,7 +21,6 @@ import {
 } from "@/lighting/show/rigCue";
 import {
   buildupLook,
-  looksForSection,
   styleSpread,
   type RigLook,
 } from "@/lighting/show/rigLooks";
@@ -61,7 +67,16 @@ export function songLookKey(input: {
   bpm: number;
   durationSeconds: number;
   sectionCount: number;
+  fingerprint?: string;
 }): number {
+  if (input.fingerprint) {
+    let hash = 2166136261;
+    for (let index = 0; index < input.fingerprint.length; index += 1) {
+      hash ^= input.fingerprint.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+  }
   return (
     Math.round(input.bpm) +
     Math.round(input.durationSeconds) * 3 +
@@ -123,50 +138,6 @@ export function resolveLayerColor(
   colors: PhraseCue["colors"],
 ): Rgb {
   return colorForRole(role, colors);
-}
-
-function hashPick(
-  seed: number,
-  phraseIndex: number,
-  sectionStart: number,
-  songKey: number,
-  count: number,
-): number {
-  return (
-    Math.abs(
-      Math.floor(
-        seed * 17 + phraseIndex * 29 + sectionStart * 13 + songKey * 7,
-      ),
-    ) % Math.max(1, count)
-  );
-}
-
-function pickLook(
-  pool: RigLook[],
-  seed: number,
-  phraseIndex: number,
-  sectionStart: number,
-  songKey: number,
-  previousName: string | undefined,
-  previousBeamMove: PhraseAction | undefined,
-): RigLook {
-  if (pool.length === 0) {
-    return buildupLook(0, "wide");
-  }
-  const start = hashPick(seed, phraseIndex, sectionStart, songKey, pool.length);
-  for (let offset = 0; offset < pool.length; offset += 1) {
-    const chosen = pool[(start + offset) % pool.length] ?? pool[0]!;
-    const repeatsName =
-      previousName !== undefined && chosen.name === previousName;
-    const repeatsMove =
-      previousBeamMove !== undefined &&
-      previousBeamMove !== "hold" &&
-      chosen.beams.action === previousBeamMove;
-    if (!repeatsName && !repeatsMove) {
-      return chosen;
-    }
-  }
-  return pool[(start + 1) % pool.length] ?? pool[0]!;
 }
 
 function buildupStage(progress: number): 0 | 1 | 2 | 3 {
@@ -448,24 +419,29 @@ export function cueForPhrase(input: {
   if (input.kind === "build-up") {
     return cueForBuildup({ ...input, genre, style });
   }
-  const pool = looksForSection(input.kind, input.feel);
-  const look = pickLook(
-    pool,
-    input.seed,
-    input.phraseIndex,
-    input.sectionStart,
-    input.songKey ?? 0,
-    input.previousLookName,
-    input.previousBeamMove,
-  );
-  return toCue({
-    look,
+  void style;
+  const fingerprint = String(input.songKey ?? 0);
+  const cue = composePhraseCue({
     kind: input.kind,
-    feel: input.feel,
-    palette: input.palette,
+    feel: completePhraseFeel(input.feel),
+    seed: input.seed,
     phraseIndex: input.phraseIndex,
+    sectionStart: input.sectionStart,
     progress: input.progress,
-    style,
     genre,
+    fingerprint,
+    previous: input.previousBeamMove
+      ? ({
+          beamAction: input.previousBeamMove,
+          spatialMode: "symmetry",
+        } as ProceduralCue)
+      : undefined,
+    colors: {
+      color: input.palette[0] ?? input.palette[1]!,
+      secondary: input.palette[1] ?? input.palette[0]!,
+      wash: input.palette[2] ?? input.palette[0]!,
+      accent: input.palette[3] ?? input.palette[1]!,
+    },
   });
+  return cue;
 }

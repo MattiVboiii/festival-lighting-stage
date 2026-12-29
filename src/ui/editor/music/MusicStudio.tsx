@@ -4,6 +4,7 @@ import { sectionAtTime } from "@/audio/analysis/sections";
 import { formatBytes, formatDuration } from "@/audio/formats";
 import {
   analyzeCurrentSong,
+  cancelCurrentAnalysis,
   generateShowFromAnalysis,
   importSongFile,
   pauseShow,
@@ -24,6 +25,7 @@ import { useAnalysisStore } from "@/state/analysisStore";
 import { usePlaybackStore } from "@/state/playbackStore";
 import { useProjectStore } from "@/state/projectStore";
 import { AnalysisTimeline } from "@/ui/editor/music/AnalysisTimeline";
+import { ChoreographyInspector } from "@/ui/editor/music/ChoreographyInspector";
 import { Pause, Play, SkipBack } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 
@@ -97,7 +99,7 @@ export function MusicStudio() {
   };
 
   return (
-    <div className="flex h-[352px] flex-col border-t border-zinc-800">
+    <div className="flex h-[392px] flex-col border-t border-zinc-800">
       <div className="flex h-8 items-center gap-1 border-b border-zinc-800 px-2">
         <button
           type="button"
@@ -205,6 +207,15 @@ export function MusicStudio() {
             >
               Analyze song
             </button>
+            {analysisStatus === "analyzing" ? (
+              <button
+                type="button"
+                className="h-7 rounded-sm border border-zinc-700 text-[11px] hover:bg-zinc-800"
+                onClick={() => cancelCurrentAnalysis()}
+              >
+                Cancel analysis
+              </button>
+            ) : null}
             <button
               type="button"
               className="h-7 rounded-sm border border-amber-500/50 bg-amber-500/15 text-[11px] text-amber-100 hover:bg-amber-500/25 disabled:opacity-40"
@@ -381,6 +392,8 @@ export function MusicStudio() {
               </div>
             </label>
           ) : null}
+
+          <ChoreographyInspector />
 
           {analysis ? (
             <div className="space-y-1 text-[10px] leading-4 text-zinc-500">

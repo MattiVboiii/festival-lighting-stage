@@ -1,4 +1,7 @@
-import { analyzeSongLocally } from "@/audio/analysis/runAnalysis";
+import {
+  analyzeSongLocally,
+  cancelSongAnalysis,
+} from "@/audio/analysis/runAnalysis";
 import { decodeAudioFile } from "@/audio/decode";
 import {
   disposePlaybackEngine,
@@ -163,10 +166,23 @@ export async function analyzeCurrentSong(): Promise<void> {
     useAnalysisStore.getState().setStatus("ready", "Analysis complete");
     usePlaybackStore.getState().setShowPreviewEnabled(false);
   } catch (error) {
+    const cancelled =
+      error instanceof DOMException && error.name === "AbortError";
     useAnalysisStore
       .getState()
-      .setError(error instanceof Error ? error.message : "Analysis failed.");
+      .setError(
+        cancelled
+          ? "Analysis cancelled."
+          : error instanceof Error
+            ? error.message
+            : "Analysis failed.",
+      );
   }
+}
+
+export function cancelCurrentAnalysis(): void {
+  cancelSongAnalysis();
+  useAnalysisStore.getState().setError("Analysis cancelled.");
 }
 
 export function generateShowFromAnalysis(seed?: number): void {

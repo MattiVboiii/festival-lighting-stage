@@ -1,6 +1,23 @@
 import type { AudioAnalysis } from "@/audio/types";
 import { clamp01 } from "@/core/math";
-import { averageShowCurve } from "@/lighting/show/beatSync";
+import {
+  buildMusicalScore,
+  measureScorePhrase,
+  type MusicalScore,
+} from "@/lighting/show/score/features";
+import type { PhraseEnergyShape } from "@/lighting/show/types";
+
+const scoreCache = new WeakMap<AudioAnalysis, MusicalScore>();
+
+export function scoreForAnalysis(analysis: AudioAnalysis): MusicalScore {
+  const cached = scoreCache.get(analysis);
+  if (cached) {
+    return cached;
+  }
+  const score = buildMusicalScore(analysis);
+  scoreCache.set(analysis, score);
+  return score;
+}
 
 export interface PhraseFeel {
   energy: number;
@@ -11,6 +28,14 @@ export interface PhraseFeel {
   hatRate: number;
   snareRate: number;
   density: number;
+  energySlope?: number;
+  energyVariance?: number;
+  lowChange?: number;
+  rhythmicDensity?: number;
+  transientDensity?: number;
+  peak?: number;
+  novelty?: number;
+  shape?: PhraseEnergyShape;
 }
 
 function overlapSeconds(
@@ -20,20 +45,6 @@ function overlapSeconds(
   rangeEnd: number,
 ): number {
   return Math.max(0, Math.min(endSeconds, rangeEnd) - Math.max(startSeconds, rangeStart));
-}
-
-function eventRate(
-  times: readonly number[],
-  startSeconds: number,
-  endSeconds: number,
-  expectedPerSecond: number,
-): number {
-  const duration = Math.max(0.05, endSeconds - startSeconds);
-  const count = times.filter(
-    (time) => time >= startSeconds && time < endSeconds,
-  ).length;
-  const expected = Math.max(0.25, duration * expectedPerSecond);
-  return clamp01(count / expected);
 }
 
 export function vocalOccupancy(
@@ -57,46 +68,29 @@ export function vocalOccupancy(
   return clamp01(covered / duration);
 }
 
+export function completePhraseFeel(feel: PhraseFeel): Required<PhraseFeel> {
+  return {
+    ...feel,
+    energySlope: feel.energySlope ?? 0,
+    energyVariance: feel.energyVariance ?? 0.1,
+    lowChange: feel.lowChange ?? 0,
+    rhythmicDensity: feel.rhythmicDensity ?? feel.density,
+    transientDensity: feel.transientDensity ?? feel.flux,
+    peak: feel.peak ?? feel.energy,
+    novelty: feel.novelty ?? 0.2,
+    shape: feel.shape ?? "steady",
+  };
+}
+
 export function measurePhraseFeel(
   analysis: AudioAnalysis,
   startSeconds: number,
   endSeconds: number,
 ): PhraseFeel {
-  const energyCurve =
-    analysis.dynamicIntensity.values.length > 0
-      ? analysis.dynamicIntensity
-      : analysis.rmsEnergy;
-  const bpm = analysis.bpm > 0 ? analysis.bpm : 120;
-  const beatsPerSecond = bpm / 60;
-  const kicks = analysis.soundEvents
-    .filter((event) => event.soundClass === "kick")
-    .map((event) => event.timeSeconds);
-  const hats = analysis.soundEvents
-    .filter((event) => event.soundClass === "hihat")
-    .map((event) => event.timeSeconds);
-  const snares = analysis.soundEvents
-    .filter((event) => event.soundClass === "snare")
-    .map((event) => event.timeSeconds);
-  const energy = averageShowCurve(energyCurve, startSeconds, endSeconds);
-  const low = averageShowCurve(
-    analysis.lowFrequencyEnergy,
+  return measureScorePhrase(
+    analysis,
+    scoreForAnalysis(analysis),
     startSeconds,
     endSeconds,
   );
-  const flux = averageShowCurve(analysis.spectralFlux, startSeconds, endSeconds);
-  const vocal = vocalOccupancy(analysis.vocalRegions, startSeconds, endSeconds);
-  const kickRate = eventRate(kicks, startSeconds, endSeconds, beatsPerSecond);
-  const hatRate = eventRate(hats, startSeconds, endSeconds, beatsPerSecond * 2);
-  const snareRate = eventRate(snares, startSeconds, endSeconds, beatsPerSecond / 2);
-
-  return {
-    energy,
-    low,
-    flux,
-    vocal,
-    kickRate,
-    hatRate,
-    snareRate,
-    density: clamp01(energy * 0.45 + low * 0.25 + kickRate * 0.2 + flux * 0.1),
-  };
 }

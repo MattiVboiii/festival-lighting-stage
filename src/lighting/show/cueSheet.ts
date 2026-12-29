@@ -150,7 +150,11 @@ function actionForFixture(
         ? "Alternating flash (even)"
         : "Alternating flash (odd)";
     case "random":
-      return "Hold center";
+      return "Seeded spatial aim";
+    case "trajectory":
+      return effect.trajectory
+        ? `${effect.trajectory.kind} ${effect.trajectory.spatialMode}`
+        : "Trajectory";
     case "strobe-burst":
       return "Strobe burst";
     case "pulse":
@@ -174,6 +178,8 @@ const MOVING_EFFECTS = new Set<LightingEffectType>([
   "chase",
   "color-chase",
   "alternating",
+  "trajectory",
+  "random",
 ]);
 
 const COLORED_EFFECTS = new Set<LightingEffectType>([

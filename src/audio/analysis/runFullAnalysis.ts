@@ -1,5 +1,6 @@
 import { analyzePcm } from "@/audio/analysis/analyzePcm";
 import { runSileroVad } from "@/audio/analysis/vad";
+import { throwIfAborted, yieldToMain } from "@/audio/analysis/yieldMain";
 import { ANALYSIS_SAMPLE_RATE } from "@/audio/formats";
 import { resampleLinear } from "@/audio/resample";
 import type { AudioAnalysis, RhythmEstimate } from "@/audio/types";
@@ -16,11 +17,14 @@ export async function runFullAnalysis(input: {
   modelUrl: string;
   wasmPaths?: string;
   onProgress?: (progress: FullAnalysisProgress) => void;
+  signal?: AbortSignal;
 }): Promise<AudioAnalysis> {
+  throwIfAborted(input.signal);
   input.onProgress?.({
     progress: 0.08,
     message: "Preparing audio for local analysis",
   });
+  await yieldToMain();
   const analysisRate =
     input.sampleRate === ANALYSIS_SAMPLE_RATE
       ? input.sampleRate
@@ -37,10 +41,12 @@ export async function runFullAnalysis(input: {
   let vocalError: string | null = null;
 
   try {
+    throwIfAborted(input.signal);
     input.onProgress?.({
       progress: 0.18,
       message: "Running local vocal activity model",
     });
+    await yieldToMain();
     const modelResponse = await fetch(input.modelUrl);
     if (!modelResponse.ok) {
       throw new Error("Vocal activity model could not be loaded.");
@@ -66,10 +72,12 @@ export async function runFullAnalysis(input: {
       error instanceof Error ? error.message : "Vocal activity model failed.";
   }
 
+  throwIfAborted(input.signal);
   input.onProgress?.({
     progress: 0.62,
     message: "Detecting kicks, vocals, build-ups, drops, and song form",
   });
+  await yieldToMain();
   const analysis = analyzePcm({
     samples: analysisSamples,
     sampleRate: analysisRate,

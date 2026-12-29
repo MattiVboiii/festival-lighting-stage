@@ -67,6 +67,8 @@ export function makeEffect(
     spread: extras.spread,
     transition: extras.transition,
     beatWidth: extras.beatWidth,
+    trajectory: extras.trajectory,
+    priority: extras.priority,
   };
 }
 

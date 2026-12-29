@@ -179,6 +179,7 @@ describe("lightshow generation", () => {
         effect.type === "color-chase" ||
         effect.type === "wash" ||
         effect.type === "position" ||
+        effect.type === "trajectory" ||
         effect.type === "chase" ||
         effect.type === "alternating",
     );
@@ -290,6 +291,7 @@ describe("lightshow generation", () => {
           effect.type === "sweep" ||
           effect.type === "wave" ||
           effect.type === "tilt-wave" ||
+          effect.type === "trajectory" ||
           effect.type === "chase" ||
           effect.type === "alternating") &&
         effect.startSeconds >= intro.startSeconds &&
@@ -301,6 +303,7 @@ describe("lightshow generation", () => {
           effect.type === "sweep" ||
           effect.type === "wave" ||
           effect.type === "tilt-wave" ||
+          effect.type === "trajectory" ||
           effect.type === "alternating" ||
           effect.type === "chase") &&
         effect.startSeconds >= drop.startSeconds &&
@@ -367,7 +370,17 @@ describe("lightshow generation", () => {
     const dropTravel =
       Math.abs(dropLater.pan - dropHeld.pan) +
       Math.abs(dropLater.tilt - dropHeld.tilt);
-    expect(dropTravel).toBeLessThan(18);
+    expect(dropTravel).toBeLessThan(28);
+    const dropSweep = evaluateShowAtTime(show, project.fixtures, dropAt + 0.9)[
+      beam.id
+    ];
+    expect(dropSweep).toBeDefined();
+    if (dropSweep) {
+      expect(
+        Math.abs(dropSweep.pan - dropHeld.pan) +
+          Math.abs(dropSweep.tilt - dropHeld.tilt),
+      ).toBeGreaterThan(3);
+    }
 
     const dropBeats = (show.beatTimes ?? []).filter(
       (time) => time > drop.startSeconds + 0.4 && time < drop.endSeconds - 0.4,
@@ -461,6 +474,7 @@ describe("lightshow generation", () => {
           effect.type === "circle" ||
           effect.type === "wave" ||
           effect.type === "tilt-wave" ||
+          effect.type === "trajectory" ||
           effect.type === "chase" ||
           effect.type === "alternating") &&
         effect.startSeconds >= buildup.startSeconds &&
@@ -738,6 +752,7 @@ describe("lightshow generation", () => {
         .filter(
           (effect) =>
             effect.type === "position" ||
+            effect.type === "trajectory" ||
             effect.type === "sweep" ||
             effect.type === "circle" ||
             effect.type === "wave" ||
@@ -916,8 +931,12 @@ describe("lightshow generation", () => {
         effect.startSeconds >= drop.startSeconds &&
         effect.startSeconds < drop.endSeconds,
     );
+    const dropBeats = (show.beatTimes ?? []).filter(
+      (time) => time >= drop.startSeconds && time < drop.endSeconds,
+    );
     expect(introStrobes).toHaveLength(0);
-    expect(dropStrobes.length).toBeGreaterThan(4);
+    expect(dropStrobes.length).toBeGreaterThan(0);
+    expect(dropStrobes.length).toBeLessThan(Math.max(2, dropBeats.length / 2));
     expect(
       dropStrobes.every(
         (effect) =>

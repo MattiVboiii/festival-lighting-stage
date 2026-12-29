@@ -2,6 +2,7 @@ import { estimateRhythmFromFeatures } from "@/audio/analysis/rhythm";
 import { extractFrameFeatures } from "@/audio/analysis/features";
 import { estimateRhythmOnMainThread } from "@/audio/analysis/loadEssentia";
 import { runFullAnalysis } from "@/audio/analysis/runFullAnalysis";
+import { throwIfAborted, yieldToMain } from "@/audio/analysis/yieldMain";
 import { ANALYSIS_SAMPLE_RATE } from "@/audio/formats";
 import { resampleLinear } from "@/audio/resample";
 import type { AudioAnalysis, RhythmEstimate } from "@/audio/types";
@@ -13,7 +14,16 @@ export interface AnalysisProgress {
 
 const WORKER_PING_MS = 1600;
 const RHYTHM_TIMEOUT_MS = 45000;
-const ANALYSIS_TIMEOUT_MS = 120000;
+const ANALYSIS_TIMEOUT_MS = 180000;
+
+let activeWorker: Worker | null = null;
+let activeAbort: AbortController | null = null;
+
+export function cancelSongAnalysis(): void {
+  activeAbort?.abort();
+  activeWorker?.terminate();
+  activeWorker = null;
+}
 
 function waitForWorker<T>(
   worker: Worker,
@@ -175,6 +185,7 @@ async function analyzeInWorker(
   const worker = new Worker(new URL("./analysis.worker.ts", import.meta.url), {
     type: "module",
   });
+  activeWorker = worker;
   const requestId = crypto.randomUUID();
   const copy = samples.slice();
 
@@ -208,6 +219,9 @@ async function analyzeInWorker(
     return null;
   } finally {
     worker.terminate();
+    if (activeWorker === worker) {
+      activeWorker = null;
+    }
   }
 }
 
@@ -215,19 +229,37 @@ export async function analyzeSongLocally(
   samples: Float32Array,
   sampleRate: number,
   onProgress?: (progress: AnalysisProgress) => void,
+  signal?: AbortSignal,
 ): Promise<AudioAnalysis> {
+  activeAbort = new AbortController();
+  const abort = signal ?? activeAbort.signal;
+  throwIfAborted(abort);
   const rhythm = await estimateRhythm(samples, sampleRate, onProgress);
+  throwIfAborted(abort);
   onProgress?.({
     progress: 0.28,
     message: "Analyzing energy, vocals, and song structure",
   });
 
-  const workerAnalysis = await analyzeInWorker(
+  let workerAnalysis = await analyzeInWorker(
     samples,
     sampleRate,
     rhythm,
     onProgress,
   );
+  throwIfAborted(abort);
+  if (!workerAnalysis) {
+    onProgress?.({
+      progress: 0.3,
+      message: "Retrying analysis worker",
+    });
+    workerAnalysis = await analyzeInWorker(
+      samples,
+      sampleRate,
+      rhythm,
+      onProgress,
+    );
+  }
   if (workerAnalysis) {
     return workerAnalysis;
   }
@@ -236,11 +268,14 @@ export async function analyzeSongLocally(
     progress: 0.32,
     message: "Worker unavailable, analyzing on the main thread",
   });
+  await yieldToMain();
+  throwIfAborted(abort);
   return runFullAnalysis({
     samples,
     sampleRate,
     rhythm,
     modelUrl: "/models/silero_vad_16k_op15.onnx",
     onProgress,
+    signal: abort,
   });
 }
