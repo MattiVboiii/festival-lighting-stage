@@ -26,6 +26,8 @@ import {
   refineBeatGrid,
   resolveTempo,
 } from "@/audio/analysis/rhythm";
+import { detectFakeDropRanges } from "@/audio/analysis/fakeDrops";
+import { detectMusicGenre } from "@/audio/analysis/genre";
 import { analysisNotes, detectSongSections } from "@/audio/analysis/sections";
 import {
   dropsAlignedToBuildups,
@@ -344,9 +346,23 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
     soundEvents,
     vocalRegions,
     sections: [],
+    musicGenre: "edm",
     classificationCapabilities: classificationCapabilities(vocalsFromMl),
     notes: [],
   };
+
+  const fakeDropRanges =
+    detectFakeDropRanges(bars, dropRanges);
+  analysis.musicGenre = detectMusicGenre({
+    bpm,
+    bars,
+    soundEvents,
+    beatTimes: grid.beats,
+    beatPeriodSeconds: grid.intervalSeconds,
+    dropRanges,
+    buildupRanges,
+    vocalRegions,
+  });
 
   analysis.sections = detectSongSections({
     durationSeconds,
@@ -358,8 +374,10 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
     soundEvents,
     dropRanges,
     buildupRanges,
+    fakeDropRanges,
     silenceStart,
     bars,
+    musicGenre: analysis.musicGenre,
   });
   analysis.notes = analysisNotes(analysis);
   return analysis;

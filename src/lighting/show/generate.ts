@@ -1,5 +1,6 @@
 import { detectBassDips } from "@/audio/analysis/bars";
 import { inferShowGenre, paletteForGenre } from "@/lighting/show/genre";
+import { allowStrobes } from "@/lighting/show/genreSequences";
 import type { AudioAnalysis, SongSection } from "@/audio/types";
 import { createId, nowIso } from "@/core/ids";
 import { rgb } from "@/core/math";
@@ -110,8 +111,9 @@ function eventEffects(
   const strobes = ids(assignments, ["strobes"]);
   const blinders = ids(assignments, ["blinders"]);
   const bars = ids(assignments, ["led-bars", "led-strips"]);
+  const showGenre = inferShowGenre(analysis);
   const palette = paletteForGenre(
-    inferShowGenre(analysis),
+    showGenre,
     Math.floor(settings.seed + analysis.bpm),
   );
   const kickColor = palette[0] ?? rgb(1, 0.85, 0.4);
@@ -150,6 +152,9 @@ function eventEffects(
   let lastSnarePulse = -1;
 
   kicks.forEach((kick, kickIndex) => {
+    if (showGenre === "hiphop") {
+      return;
+    }
     const section = analysis.sections.find(
       (entry) =>
         kick.timeSeconds >= entry.startSeconds &&
@@ -251,7 +256,18 @@ function eventEffects(
         snare.timeSeconds >= entry.startSeconds &&
         snare.timeSeconds < entry.endSeconds,
     );
-    if (
+    if (showGenre === "hiphop") {
+      const beatIdx = analysis.beats.findIndex(
+        (beat) => Math.abs(beat.timeSeconds - snare.timeSeconds) < 0.06,
+      );
+      const phase = beatIdx >= 0 ? beatIdx % 4 : -1;
+      if (phase !== 1 && phase !== 3) {
+        return;
+      }
+      if (section?.kind === "intro" || section?.kind === "outro") {
+        return;
+      }
+    } else if (
       section?.kind !== "drop" &&
       section?.kind !== "build-up" &&
       section?.kind !== "groove" &&
@@ -378,23 +394,29 @@ function eventEffects(
             fadeInSeconds: 0.01,
           },
         );
-        const strobe = makeEffect(
-          rng,
-          "strobe-burst",
-          beat.timeSeconds,
-          0.18,
-          strobes,
-          groupIds(assignments, ["strobes"]),
-          settings,
-          {
-            intensity: 0.8,
-            speed: 1.4,
-          },
-        );
+        const strobe = allowStrobes(showGenre, section.kind)
+          ? makeEffect(
+              rng,
+              "strobe-burst",
+              beat.timeSeconds,
+              0.18,
+              strobes,
+              groupIds(assignments, ["strobes"]),
+              settings,
+              {
+                intensity: 0.8,
+                speed: 1.4,
+              },
+            )
+          : null;
         if (blinder) {
           effects.push(blinder);
         }
-        if (strobe) {
+        const beatsFromDropStart = beat.timeSeconds - section.startSeconds;
+        if (
+          strobe &&
+          beatsFromDropStart < beatPeriod * (showGenre === "edm" ? 2.2 : 1.5)
+        ) {
           effects.push(strobe);
         }
       });

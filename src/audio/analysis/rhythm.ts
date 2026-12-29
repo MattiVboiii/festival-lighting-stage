@@ -103,7 +103,7 @@ function autocorrelationTempo(
   envelope: number[],
   hopSeconds: number,
 ): { bpm: number; confidence: number } {
-  const minBpm = 68;
+  const minBpm = 65;
   const maxBpm = 220;
   const minLag = Math.max(1, Math.round(60 / maxBpm / hopSeconds));
   const maxLag = Math.max(minLag + 1, Math.round(60 / minBpm / hopSeconds));
@@ -348,7 +348,7 @@ function tempoFromInterOnsetIntervals(
 }
 
 function tempoFromKickIntervals(kickTimes: number[]): number | null {
-  return tempoFromInterOnsetIntervals(kickTimes, 68, 220);
+  return tempoFromInterOnsetIntervals(kickTimes, 65, 220);
 }
 
 function tempoFromLongBaselinePairs(
@@ -797,11 +797,215 @@ export function resolveTempo(input: {
     kickTimes: kicks,
   });
 
+  const disambiguated = disambiguateTempoOctave({
+    bpm: refinedBpm,
+    features: input.features,
+    kickTimes: kicks,
+    durationSeconds: input.durationSeconds,
+  });
+
   return {
     ...input.rhythm,
-    bpm: refinedBpm,
+    bpm: disambiguated,
     bpmConfidence: Math.max(input.rhythm.bpmConfidence, 0.4),
   };
+}
+
+function snareProxyTimes(features: FrameFeatures): number[] {
+  return pickPeaks(features.midFlux, features.times, 1.38, 0.13).map(
+    (peak) => peak.timeSeconds,
+  );
+}
+
+function backbeatAlignmentScore(
+  bpm: number,
+  originSeconds: number,
+  snareTimes: number[],
+): number {
+  if (snareTimes.length < 10 || bpm <= 0) {
+    return 0;
+  }
+  const interval = 60 / bpm;
+  let hits = 0;
+  for (const time of snareTimes) {
+    const beatIndex = Math.round((time - originSeconds) / interval);
+    const phase = beatIndex % 4;
+    const expected = originSeconds + beatIndex * interval;
+    if (
+      (phase === 1 || phase === 3 || phase === -1) &&
+      Math.abs(time - expected) < interval * 0.14
+    ) {
+      hits += 1;
+    }
+  }
+  return hits / snareTimes.length;
+}
+
+function kickEveryBeatScore(
+  bpm: number,
+  originSeconds: number,
+  kickTimes: number[],
+): number {
+  if (kickTimes.length < 12 || bpm <= 0) {
+    return 0;
+  }
+  const interval = 60 / bpm;
+  let hits = 0;
+  for (const time of kickTimes) {
+    const beatIndex = Math.round((time - originSeconds) / interval);
+    const expected = originSeconds + beatIndex * interval;
+    if (Math.abs(time - expected) < interval * 0.12) {
+      hits += 1;
+    }
+  }
+  return hits / kickTimes.length;
+}
+
+/** Prefer half-time for hip-hop backbeats, double-time for dense four-on-the-floor kicks. */
+export function disambiguateTempoOctave(input: {
+  bpm: number;
+  features: FrameFeatures;
+  kickTimes: number[];
+  durationSeconds: number;
+}): number {
+  const kickIntervalBpm = tempoFromKickIntervals(input.kickTimes);
+  const seeds = [
+    input.bpm,
+    input.bpm / 2,
+    input.bpm * 2,
+    (input.bpm * 2) / 3,
+    (input.bpm * 3) / 4,
+    (input.bpm * 3) / 2,
+    ...(kickIntervalBpm ? [kickIntervalBpm, kickIntervalBpm * 2] : []),
+  ]
+    .filter((value) => value >= 65 && value <= 220)
+    .map((value) => Number(value.toFixed(3)));
+
+  const snares = snareProxyTimes(input.features);
+  const envelope = kickEnvelope(input.features);
+
+  let best = input.bpm;
+  let bestScore = -Infinity;
+  for (const bpm of [...new Set(seeds)]) {
+    const originSeconds = bestOrigin(
+      bpm,
+      input.durationSeconds,
+      envelope,
+      input.features.times,
+    ).originSeconds;
+    const backbeat = backbeatAlignmentScore(bpm, originSeconds, snares);
+    const kickGrid = kickEveryBeatScore(bpm, originSeconds, input.kickTimes);
+    const coherence = tempoFromKickCoherence(
+      input.kickTimes,
+      input.durationSeconds,
+      Math.max(65, bpm - 6),
+      Math.min(220, bpm + 6),
+    );
+    const coherenceFavor =
+      coherence && Math.abs(coherence - bpm) < 1.2 ? 1.22 : 1;
+    const kickIntervalFavor =
+      kickIntervalBpm && Math.abs(kickIntervalBpm - bpm) < 1.5 ? 1.25 : 1;
+    const halfTimeFavor = bpm <= 110 && backbeat > 0.32 ? 1.28 : 1;
+    const danceFavor =
+      bpm >= 138 && bpm <= 160 && kickGrid > 0.5 ? 1.18 : 1;
+    const highPenalty = bpm > 172 ? 0.62 : bpm > 155 ? 0.82 : 1;
+    const score =
+      (backbeat * 1.35 * halfTimeFavor +
+        kickGrid * 1.15 * danceFavor) *
+        coherenceFavor *
+        kickIntervalFavor *
+        highPenalty -
+      Math.abs(bpm - input.bpm) / Math.max(40, input.bpm) * 0.12;
+    if (score > bestScore) {
+      bestScore = score;
+      best = bpm;
+    }
+  }
+
+  const trapCandidate = best * (2 / 3);
+  if (trapCandidate >= 65 && trapCandidate <= 108 && best > trapCandidate + 8) {
+    const trapOrigin = bestOrigin(
+      trapCandidate,
+      input.durationSeconds,
+      envelope,
+      input.features.times,
+    ).originSeconds;
+    const trapBack = backbeatAlignmentScore(
+      trapCandidate,
+      trapOrigin,
+      snares,
+    );
+    const bestOriginSeconds = bestOrigin(
+      best,
+      input.durationSeconds,
+      envelope,
+      input.features.times,
+    ).originSeconds;
+    const bestBack = backbeatAlignmentScore(best, bestOriginSeconds, snares);
+    if (trapBack > bestBack + 0.06) {
+      best = trapCandidate;
+    }
+  }
+
+  const halfCandidate = best / 2;
+  if (halfCandidate >= 65 && halfCandidate <= 88 && best >= 130) {
+    const halfOrigin = bestOrigin(
+      halfCandidate,
+      input.durationSeconds,
+      envelope,
+      input.features.times,
+    ).originSeconds;
+    const halfBack = backbeatAlignmentScore(
+      halfCandidate,
+      halfOrigin,
+      snares,
+    );
+    const bestOriginSeconds = bestOrigin(
+      best,
+      input.durationSeconds,
+      envelope,
+      input.features.times,
+    ).originSeconds;
+    const bestBack = backbeatAlignmentScore(best, bestOriginSeconds, snares);
+    if (halfBack > bestBack + 0.05) {
+      best = halfCandidate;
+    }
+  }
+
+  if (kickIntervalBpm && Math.abs(kickIntervalBpm - best) > 1.5) {
+    const originSeconds = bestOrigin(
+      kickIntervalBpm,
+      input.durationSeconds,
+      envelope,
+      input.features.times,
+    ).originSeconds;
+    const kickScore =
+      kickEveryBeatScore(kickIntervalBpm, originSeconds, input.kickTimes) *
+        1.2 +
+      backbeatAlignmentScore(kickIntervalBpm, originSeconds, snares);
+    const bestOriginSeconds = bestOrigin(
+      best,
+      input.durationSeconds,
+      envelope,
+      input.features.times,
+    ).originSeconds;
+    const currentScore =
+      kickEveryBeatScore(best, bestOriginSeconds, input.kickTimes) +
+      backbeatAlignmentScore(best, bestOriginSeconds, snares);
+    if (kickScore > currentScore * 1.04) {
+      best = kickIntervalBpm;
+    }
+  }
+
+  if (
+    kickIntervalBpm &&
+    kickIntervalBpm < 108 &&
+    best > kickIntervalBpm * 1.22
+  ) {
+    best = kickIntervalBpm;
+  }
+
+  return Number(best.toFixed(3));
 }
 
 function neighborhoodCandidates(seeds: number[]): number[] {
@@ -943,8 +1147,9 @@ function refineTempoBpm(input: {
   const phaseEnvelope = input.phaseEnvelope ?? input.onsetEnvelope;
   const onsetPeaks = input.onsetPeaks ?? [];
   const kickTimes = input.kickTimes ?? [];
-  const start = Math.max(115, input.bpm - 2.2);
-  const end = Math.min(175, input.bpm + 2.2);
+  const slow = input.bpm < 112;
+  const start = Math.max(slow ? 65 : 115, input.bpm - 2.2);
+  const end = Math.min(slow ? 118 : 175, input.bpm + 2.2);
   let bestBpm = input.bpm;
   let bestScore = -Infinity;
   for (let bpm = start; bpm <= end + 1e-6; bpm += 0.04) {
@@ -1147,11 +1352,69 @@ export function refineBeatGrid(input: {
     }
   }
 
+  const locked =
+    beats.length > 0
+      ? phaseLockBeatGrid({
+          beats,
+          kickTimes: input.kickTimes ?? [],
+          intervalSeconds,
+          durationSeconds: input.durationSeconds,
+        })
+      : input.beats;
+
   return {
     originSeconds,
     intervalSeconds,
-    beats: beats.length > 0 ? beats : input.beats,
+    beats: locked.length > 0 ? locked : input.beats,
   };
+}
+
+function phaseLockBeatGrid(input: {
+  beats: number[];
+  kickTimes: number[];
+  intervalSeconds: number;
+  durationSeconds: number;
+}): number[] {
+  if (input.kickTimes.length < 24 || input.beats.length < 32) {
+    return input.beats;
+  }
+  const corrected = [...input.beats];
+  const phraseBeats = 32;
+  for (
+    let anchor = phraseBeats;
+    anchor < corrected.length;
+    anchor += phraseBeats
+  ) {
+    const center = corrected[anchor] ?? 0;
+    const window = input.intervalSeconds * 0.22;
+    const localKicks = input.kickTimes.filter(
+      (time) => Math.abs(time - center) < window * 4,
+    );
+    if (localKicks.length < 4) {
+      continue;
+    }
+    const offsets = localKicks.map((time) => {
+      const nearestIndex = Math.round(
+        (time - (corrected[0] ?? 0)) / input.intervalSeconds,
+      );
+      const gridTime =
+        (corrected[0] ?? 0) + nearestIndex * input.intervalSeconds;
+      return time - gridTime;
+    });
+    offsets.sort((a, b) => a - b);
+    const medianOffset = offsets[Math.floor(offsets.length / 2)] ?? 0;
+    if (Math.abs(medianOffset) > input.intervalSeconds * 0.08) {
+      continue;
+    }
+    const span = Math.min(phraseBeats, corrected.length - anchor);
+    for (let cursor = anchor; cursor < anchor + span; cursor += 1) {
+      const blend = (cursor - anchor + 1) / span;
+      corrected[cursor] = Number(
+        ((corrected[cursor] ?? 0) + medianOffset * blend * 0.35).toFixed(4),
+      );
+    }
+  }
+  return corrected;
 }
 
 export function kickAlignedEnvelope(features: FrameFeatures): number[] {

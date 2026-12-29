@@ -149,7 +149,10 @@ export function cyclesPerSecond(bpm: number, beatsPerCycle: number): number {
   return safeBpm / 60 / Math.max(0.25, beatsPerCycle);
 }
 
-export function phraseBeatCount(): number {
+export function phraseBeatCount(musicGenre?: string): number {
+  if (musicGenre === "techno" || musicGenre === "hiphop") {
+    return 16;
+  }
   return 8;
 }
 

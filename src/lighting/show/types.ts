@@ -1,8 +1,12 @@
 import type { SongSectionKind } from "@/audio/types";
 import type { Rgb } from "@/core/math";
+import type {
+  PhaserSpread,
+  PhaserTransition,
+} from "@/lighting/show/phaser";
 import type { FixtureType } from "@/lighting/types";
 
-export const SHOW_SCHEMA_VERSION = 9;
+export const SHOW_SCHEMA_VERSION = 10;
 
 export type LightingEffectType =
   | "circle"
@@ -58,6 +62,9 @@ export interface LightingEffect {
   groupIds: string[];
   fadeInSeconds: number;
   fadeOutSeconds: number;
+  spread?: PhaserSpread;
+  transition?: PhaserTransition;
+  beatWidth?: number;
 }
 
 export interface ShowGenerationSettings {

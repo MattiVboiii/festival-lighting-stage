@@ -15,6 +15,10 @@ import {
 } from "@/lighting/show/choreography";
 import { groupIds, ids, makeEffect } from "@/lighting/show/factory";
 import { inferShowGenre, paletteForGenre } from "@/lighting/show/genre";
+import {
+  applyGenreSequenceRules,
+  phaserDefaultsForGenre,
+} from "@/lighting/show/genreSequences";
 import { measurePhraseFeel } from "@/lighting/show/phraseFeel";
 import { phaseForLook } from "@/lighting/show/positions";
 import type {
@@ -80,8 +84,9 @@ export function programSectionLooks(
   const phrases = phrasesForSection(
     section,
     beatTimes,
-    phraseBeatCount(),
+    phraseBeatCount(showGenre),
   );
+  const phaserDefaults = phaserDefaultsForGenre(showGenre);
   let previousBeamMove: PhraseAction | undefined;
 
   if (section.kind === "fake-drop") {
@@ -144,7 +149,7 @@ export function programSectionLooks(
       duration <= 0
         ? 0
         : clamp01((phrase.startSeconds - section.startSeconds) / duration);
-    const cue = cueForPhrase({
+    const rawCue = cueForPhrase({
       kind: section.kind,
       feel,
       palette,
@@ -154,6 +159,13 @@ export function programSectionLooks(
       progress,
       previousBeamMove,
     });
+    const phraseBars = phraseBeatCount(showGenre);
+    const cue = applyGenreSequenceRules(
+      showGenre,
+      section.kind,
+      rawCue,
+      phraseBars,
+    );
     previousBeamMove = cue.beamAction;
     const fade = fadeForSection(section.kind, phrase.index === 0);
     const fadeOut =
@@ -194,6 +206,7 @@ export function programSectionLooks(
         secondary: cue.colors.secondary,
         intensity: cue.beamIntensity,
         bpm,
+        phaserDefaults,
       });
     }
     if (liveSpots.length > 0) {
@@ -214,6 +227,7 @@ export function programSectionLooks(
         secondary: cue.colors.accent,
         intensity: cue.spotIntensity,
         bpm,
+        phaserDefaults,
       });
     }
     if (liveWashes.length > 0) {
@@ -234,6 +248,7 @@ export function programSectionLooks(
         secondary: cue.colors.color,
         intensity: cue.washIntensity,
         bpm,
+        phaserDefaults,
       });
     }
     if (lasers.length > 0 && cue.cast.lasers) {
@@ -254,6 +269,7 @@ export function programSectionLooks(
         secondary: cue.colors.color,
         intensity: cue.laserIntensity,
         bpm,
+        phaserDefaults,
       });
     }
 
@@ -272,7 +288,7 @@ export function programSectionLooks(
     }
   });
 
-  if (section.kind === "build-up") {
+  if (section.kind === "build-up" && (showGenre === "edm" || showGenre === "hardstyle")) {
     pushEffect(
       effects,
       makeEffect(
@@ -371,6 +387,7 @@ function programGroupLook(input: {
   secondary: PhraseCue["colors"]["secondary"];
   intensity: number;
   bpm: number;
+  phaserDefaults: ReturnType<typeof phaserDefaultsForGenre>;
 }): void {
   pushEffect(
     input.effects,
@@ -414,6 +431,9 @@ function programGroupLook(input: {
         secondaryColor: input.secondary,
         fadeInSeconds: Math.min(0.2, input.fade),
         fadeOutSeconds: Math.min(0.16, input.fadeOut),
+        spread: input.phaserDefaults.spread,
+        transition: input.phaserDefaults.transition,
+        beatWidth: input.phaserDefaults.widthBeats,
       },
     ),
   );

@@ -658,6 +658,27 @@ export function detectBuildupRanges(
       }
     }
     if (!found) {
+      for (let index = searchLow; index < searchHigh - 8; index += 1) {
+        const slice = bars.slice(index, index + 8);
+        if (slice.length < 8) {
+          continue;
+        }
+        const meanSlope =
+          slice.reduce((sum, bar) => sum + bar.slope, 0) / slice.length;
+        const meanHigh =
+          slice.reduce((sum, bar) => sum + bar.high, 0) / slice.length;
+        if (
+          meanSlope > 0.022 &&
+          meanHigh > 0.2 &&
+          dropBarIndex - index >= 8
+        ) {
+          bestIndex = index;
+          found = true;
+          break;
+        }
+      }
+    }
+    if (!found) {
       let bestContrast = Infinity;
       for (let index = searchLow; index < searchHigh; index += 1) {
         const contrast = lowMidContrast(bars, index, 2);

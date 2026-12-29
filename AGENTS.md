@@ -15,3 +15,61 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Repository layout
+
+- `src/app/` — Next.js App Router pages (editor, legal, marketing).
+- `src/audio/` — decode, resample, playback, and analysis. Analysis runs in the main thread from PCM (`analyzePcm`) or via `runFullAnalysis` (adds Silero VAD).
+- `src/lighting/` — fixture inventory, groups, show generation (`show/`), and evaluation to DMX-like fixture state.
+- `src/renderer/` — Three.js stage and fixture visualization.
+- `src/core/project/` — project schema, serialization, show mutations.
+- `src/state/` — Zustand stores (project, analysis, playback, editor).
+- `public/` — copied runtime assets (Essentia worker, ONNX VAD) via `scripts/copy-runtime-assets.mjs`.
+
+## Audio analysis pipeline
+
+Signal flow:
+
+1. PCM mono at analysis rate (`analyzePcm` / `runFullAnalysis`).
+2. Frame features (`features.ts`): RMS, spectral bands, flux, per-hop arrays.
+3. Rhythm (`rhythm.ts`, optional Essentia `RhythmExtractor2013`): BPM candidates, `resolveTempo` (kick IOI, comb grid, octave disambiguation with backbeat vs four-on-the-floor), `refineBeatGrid` (origin lock, kick phase, 32-beat drift nudge).
+4. Bars (`bars.ts`): bar-aligned RMS, low, onset, vocal occupancy; drop/buildup ranges; bass dips for pre-drop breaks.
+5. Classification (`classify.ts`): heuristic kick/snare/hat/bass/synth/riser/impact; vocals from Silero VAD + harmonic heuristic when ML runs.
+6. Genre (`genre.ts`): `musicGenre` from BPM, backbeat, kick density, EDM build signatures, flat-RMS techno cues — not BPM-only.
+7. Sections (`sections.ts`, `structure.ts`, `hiphopStructure.ts`): EDM/hardstyle/techno use drop-aligned assembly; hip-hop uses verse/groove/break without forced drops; `fakeDrops.ts` tags hardstyle anti-climaxes.
+
+Outputs land in `AudioAnalysis` (`audio/types.ts`, version 4+ includes `musicGenre`).
+
+Pitfalls:
+
+- Do not commit audio fixtures; use `scripts/benchmark-analysis.mts` with `BENCHMARK_TRACKS` pointing at an unzip directory.
+- Half/double tempo: trust `disambiguateTempoOctave` and backbeat on 65–110 BPM material.
+- Flat-RMS techno needs centroid/high-bar buildups, not only RMS dips.
+- Re-run `validateAudioAnalysis` after changing beat or section logic.
+
+## DMX lighting engine
+
+- **Fixtures** — `lighting/inventory.ts`, profiles, groups; moving heads, wash, bars, lasers, strobes, blinders.
+- **Show generation** — `lighting/show/generate.ts` orchestrates phrase looks (`looks.ts` + `choreography.ts`) and transient events (kicks, snares, dips, drop hits).
+- **Phasers** — `lighting/show/phaser.ts`: spread modes (`wings2`, odd-even, left-right, forward-back), transitions (sine, linear, snap, PWM), beat-width steps; applied in `evaluate.ts`.
+- **Palettes** — `genre.ts`: one primary + one accent + white + amber per genre; phrase color changes on 16-bar boundaries, not every beat.
+- **Genre sequences** — `genreSequences.ts` adjusts casts (lasers/strobes off on intro, verse, break, outro), EDM build blackouts, hardstyle fake-drop restraint, hip-hop snare-backbeat accents.
+- **Rules** — no continuous strobes with full lasers; strobes/lasers gated by section and genre; hip-hop uses beats 2 and 4 for accents, not every kick.
+
+## Commands
+
+```bash
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+BENCHMARK_TRACKS=/tmp/festival-bench npx tsx scripts/benchmark-analysis.mts
+```
+
+## Invariants
+
+- `AudioAnalysis.version` must match `AUDIO_ANALYSIS_VERSION`.
+- Song sections are contiguous, start at 0, end at track duration, always include intro/outro labels.
+- Beat grid timestamps are monotonic and within duration.
+- Generated shows bump `SHOW_SCHEMA_VERSION` when effect schema changes; older projects regenerate on load if analysis is present.

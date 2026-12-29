@@ -108,15 +108,22 @@ function paletteColor(palette: Rgb[], index: number): Rgb {
 
 function colorsForPhrase(
   palette: Rgb[],
-  hash: number,
+  phraseIndex: number,
   feel: PhraseFeel,
 ): PhraseCue["colors"] {
-  const shift = hash + Math.round(feel.vocal * 3) + Math.round(feel.low * 2);
-  const color = paletteColor(palette, shift);
-  const secondary = paletteColor(palette, shift + 1);
-  const wash = paletteColor(palette, shift + (feel.vocal > 0.35 ? 2 : 1));
-  const accent = paletteColor(palette, shift + 3);
-  return { color, secondary, wash, accent };
+  const primary = palette[0] ?? paletteColor(palette, 0);
+  const accent = palette[1] ?? paletteColor(palette, 1);
+  const white = palette[2] ?? paletteColor(palette, 2);
+  const amber = palette[3] ?? paletteColor(palette, 3);
+  const majorLook = Math.floor(phraseIndex / 2) % 2 === 0;
+  const wash = majorLook ? primary : white;
+  const secondary = feel.vocal > 0.32 ? amber : accent;
+  return {
+    color: primary,
+    secondary,
+    wash,
+    accent: feel.energy > 0.55 ? accent : amber,
+  };
 }
 
 export function sceneForPhrase(
@@ -186,7 +193,7 @@ function castForScene(
       beams: true,
       spots: progress > 0.38 || feel.vocal > 0.35,
       washes: true,
-      lasers: progress > 0.72 && feel.low > 0.4,
+      lasers: false,
       bars: progress > 0.22 || feel.vocal > 0.3,
     };
   }
@@ -221,7 +228,7 @@ function castForScene(
     beams: true,
     spots: hash % 3 !== 0,
     washes: true,
-    lasers: feel.low > 0.58 && feel.energy > 0.62,
+    lasers: false,
     bars: true,
   };
 }
@@ -511,6 +518,6 @@ export function cueForPhrase(input: {
     barBeats: input.feel.hatRate > 0.45 ? 2 : input.feel.energy > 0.55 ? 4 : 8,
     intensity,
     ...groupIntensities(scene, cast, intensity, input.feel),
-    colors: colorsForPhrase(input.palette, hash, input.feel),
+    colors: colorsForPhrase(input.palette, input.phraseIndex, input.feel),
   };
 }
