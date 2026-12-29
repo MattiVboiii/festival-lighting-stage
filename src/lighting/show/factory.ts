@@ -64,6 +64,9 @@ export function makeEffect(
     groupIds,
     fadeInSeconds: extras.fadeInSeconds ?? 0.08,
     fadeOutSeconds: extras.fadeOutSeconds ?? 0.12,
+    spread: extras.spread,
+    transition: extras.transition,
+    beatWidth: extras.beatWidth,
   };
 }
 

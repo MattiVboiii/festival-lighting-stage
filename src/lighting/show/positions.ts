@@ -7,6 +7,7 @@ export const POSITION_LOOKS = [
   "audience",
   "floor",
   "center",
+  "tunnel",
 ] as const;
 
 export type PositionLook = (typeof POSITION_LOOKS)[number];
@@ -72,6 +73,11 @@ export function aimForPositionLook(
       return {
         pan: offset * 8 * scale,
         tilt: wash ? 40 : 32,
+      };
+    case "tunnel":
+      return {
+        pan: offset * (wash ? 4 : 6) * scale,
+        tilt: wash ? 30 : 22,
       };
   }
 }

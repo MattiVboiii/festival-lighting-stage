@@ -3,7 +3,7 @@ import type { Rgb } from "@/core/math";
 import type { PhaserSpread, PhaserTransition } from "@/lighting/show/phaser";
 import type { FixtureType } from "@/lighting/types";
 
-export const SHOW_SCHEMA_VERSION = 14;
+export const SHOW_SCHEMA_VERSION = 15;
 
 export type LightingEffectType =
   | "circle"

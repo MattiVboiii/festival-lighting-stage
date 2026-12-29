@@ -140,6 +140,7 @@ describe("phrase choreography", () => {
     expect(drop.cast.beams && drop.cast.spots && drop.cast.lasers).toBe(true);
     expect(drop.beamAction).not.toBe("hold");
     expect(drop.washAction).toBe("hold");
+    expect(drop.name).not.toBe(intro.name);
   });
 
   it("avoids repeating the previous beam move", () => {
@@ -166,7 +167,7 @@ describe("phrase choreography", () => {
     expect(second.beamAction).not.toBe(first.beamAction);
   });
 
-  it("holds drop movers on alternating flashes instead of sweeping", () => {
+  it("holds drop spots and washes while beams toggle or chase", () => {
     const drop = cueForPhrase({
       kind: "drop",
       feel: feel({ energy: 0.9, low: 0.85, kickRate: 0.9, density: 0.88 }),
@@ -176,10 +177,28 @@ describe("phrase choreography", () => {
       sectionStart: 24,
       progress: 0.4,
     });
-    expect(drop.beamAction).toBe("alternating");
+    expect(["alternating", "chase"]).toContain(drop.beamAction);
     expect(drop.spotAction).toBe("hold");
     expect(drop.washAction).toBe("hold");
     expect(drop.laserAction).toBe("hold");
+    expect(drop.strobeHz).toBeGreaterThan(0);
+  });
+
+  it("picks different coordinated looks for different song keys", () => {
+    const shared = {
+      kind: "groove" as const,
+      feel: feel({ energy: 0.7, kickRate: 0.8, density: 0.7 }),
+      palette: PALETTE,
+      seed: 11,
+      phraseIndex: 0,
+      sectionStart: 8,
+      progress: 0.4,
+    };
+    const first = cueForPhrase({ ...shared, songKey: 128 });
+    const second = cueForPhrase({ ...shared, songKey: 211 });
+    expect(`${first.name}:${first.beamLook}:${first.spread}`).not.toBe(
+      `${second.name}:${second.beamLook}:${second.spread}`,
+    );
   });
 
   it("runs a dedicated build-up sequence that opens sparse and peaks into the drop", () => {

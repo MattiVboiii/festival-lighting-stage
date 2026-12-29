@@ -934,10 +934,10 @@ describe("lightshow generation", () => {
     if (!burst) {
       return;
     }
-    const bpm = show.bpm && show.bpm > 0 ? show.bpm : analysis.bpm;
-    const sixteenth = (bpm > 0 ? 60 / bpm : 0.5) / 4;
+    const flashesPerSecond = Math.max(1, burst.speed);
+    const halfPeriod = 1 / (flashesPerSecond * 2);
     const openAt = burst.startSeconds + 0.012;
-    const closedAt = burst.startSeconds + sixteenth + 0.012;
+    const closedAt = burst.startSeconds + halfPeriod + 0.012;
     expect(closedAt).toBeLessThan(burst.startSeconds + burst.durationSeconds);
     const openState = evaluateShowAtTime(show, project.fixtures, openAt)[
       beam.id

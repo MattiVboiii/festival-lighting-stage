@@ -15,6 +15,7 @@ import { groupIds, ids, makeEffect } from "@/lighting/show/factory";
 import { inferShowGenre, paletteForGenre } from "@/lighting/show/genre";
 import { allowStrobes } from "@/lighting/show/genreSequences";
 import { programSectionLooks } from "@/lighting/show/looks";
+import { cueAtTime, type LookWindow } from "@/lighting/show/rigCue";
 import { createSeededRng } from "@/lighting/show/rng";
 import {
   SHOW_SCHEMA_VERSION,
@@ -103,6 +104,7 @@ function eventEffects(
   assignments: ReturnType<typeof assignShowFixtureGroups>,
   rng: () => number,
   settings: ShowGenerationSettings,
+  windows: LookWindow[],
 ): LightingEffect[] {
   const effects: LightingEffect[] = [];
   const beams = ids(assignments, ["rear-beams"]);
@@ -192,6 +194,7 @@ function eventEffects(
       kick.timeSeconds - 0.08,
       kick.timeSeconds + 0.08,
     );
+    const cue = cueAtTime(windows, kickTime);
     const liveTargets = dropHit
       ? [...beams, ...spots]
       : buildupHit
@@ -201,8 +204,9 @@ function eventEffects(
           : quiet
             ? [...washes, ...bars]
             : [...beams, ...bars];
-    const targets = liveTargets.filter(
-      (_, index) => index % 2 === kickIndex % 2,
+    const sliceOdd = cue?.spread === "odd-even" || cue?.spread === "left-right";
+    const targets = liveTargets.filter((_, index) =>
+      sliceOdd ? index % 2 === kickIndex % 2 : true,
     );
     const roles = dropHit
       ? (["rear-beams", "front-moving-heads"] as const)
@@ -511,7 +515,6 @@ function eventEffects(
     }
   });
 
-  const strobeFixtureIds = [...beams, ...spots, ...washes, ...strobes];
   const strobeGroupIds = groupIds(assignments, [
     "rear-beams",
     "front-moving-heads",
@@ -542,17 +545,25 @@ function eventEffects(
     if (showGenre === "hiphop" && !hiphopAccent) {
       return;
     }
+    const cue = cueAtTime(windows, beat.timeSeconds);
+    const strobeHz =
+      cue && cue.strobeHz > 0
+        ? cue.strobeHz
+        : section.kind === "build-up"
+          ? 4
+          : 8;
     const strobe = makeEffect(
       rng,
       "strobe-burst",
       beat.timeSeconds,
       Math.max(0.16, beatPeriod * (section.kind === "build-up" ? 0.42 : 0.48)),
-      strobeFixtureIds,
+      [...beams, ...spots, ...washes, ...strobes],
       strobeGroupIds,
       settings,
       {
+        name: cue ? `${cue.name} strobe` : "strobe-burst",
         intensity: 1,
-        speed: 1.4,
+        speed: strobeHz,
         fadeInSeconds: 0.008,
         fadeOutSeconds: 0.02,
       },
@@ -574,7 +585,7 @@ export function generateLightingShow(input: {
   const rng = createSeededRng(input.settings.seed);
   const fixtureGroups = assignShowFixtureGroups(input.fixtures, input.groups);
   const beatTimes = beatTimesFromAnalysis(input.analysis);
-  const lookEffects = input.analysis.sections.flatMap((section) =>
+  const programmed = input.analysis.sections.map((section) =>
     programSectionLooks(
       section,
       input.analysis,
@@ -582,12 +593,15 @@ export function generateLightingShow(input: {
       rng,
       input.settings,
       beatTimes,
+      input.fixtures,
     ),
   );
+  const lookEffects = programmed.flatMap((entry) => entry.effects);
+  const windows = programmed.flatMap((entry) => entry.windows);
   const effects = [
     ...lookEffects,
     ...gateEventEffects(
-      eventEffects(input.analysis, fixtureGroups, rng, input.settings),
+      eventEffects(input.analysis, fixtureGroups, rng, input.settings, windows),
       lookEffects,
     ),
   ].sort((a, b) => a.startSeconds - b.startSeconds);

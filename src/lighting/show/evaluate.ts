@@ -180,12 +180,9 @@ function applyEffect(
       return next;
     }
     case "alternating": {
-      const on =
-        beatIndex >= 0
-          ? (beatIndex + Math.floor(spreadOffset * 2)) % 2 === 0
-            ? index % 2 === 0
-            : index % 2 === 1
-          : (Math.floor(t) + index) % 2 === 0;
+      const side = spreadOffset >= 0.5 ? 1 : 0;
+      const step = beatIndex >= 0 ? beatIndex : Math.floor(t);
+      const on = (step + side) % 2 === 0;
       next.dimmer = on
         ? Math.max(next.dimmer, intensity * (0.2 + phaserLevel * 0.8))
         : intensity * 0.08;
@@ -200,16 +197,15 @@ function applyEffect(
       if (amount < 0.02) {
         return next;
       }
-      const sixteenth = beatPeriod / 4;
+      const flashesPerSecond = Math.max(1, effect.speed);
+      const halfPeriod = 1 / (flashesPerSecond * 2);
+      const origin = beatTimes.length > 0 ? beatOrigin : effect.startSeconds;
       const open =
-        beatTimes.length > 0
-          ? Math.floor(
-              Math.max(0, timeSeconds - beatOrigin) /
-                Math.max(0.001, sixteenth),
-            ) %
-              2 ===
-            0
-          : Math.sin(t * Math.PI * 2 * 4) > 0;
+        Math.floor(
+          Math.max(0, timeSeconds - origin) / Math.max(0.001, halfPeriod),
+        ) %
+          2 ===
+        0;
       next.strobe = Math.max(next.strobe, amount);
       if (!open) {
         next.dimmer = amount >= 0.55 ? 0 : next.dimmer * (1 - amount);

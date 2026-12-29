@@ -9,22 +9,23 @@ import {
 } from "@/lighting/show/beatSync";
 import {
   cueForPhrase,
-  sliceFixtureIds,
+  resolveLayerColor,
+  showStyleFor,
+  sliceFixturesByPosition,
+  songLookKey,
   type PhraseAction,
   type PhraseCue,
 } from "@/lighting/show/choreography";
 import { groupIds, ids, makeEffect } from "@/lighting/show/factory";
 import { inferShowGenre, paletteForGenre } from "@/lighting/show/genre";
-import {
-  applyGenreSequenceRules,
-  phaserDefaultsForGenre,
-} from "@/lighting/show/genreSequences";
 import { measurePhraseFeel } from "@/lighting/show/phraseFeel";
 import { phaseForLook } from "@/lighting/show/positions";
+import type { LookWindow, ProgrammedLooks } from "@/lighting/show/rigCue";
 import type {
   LightingEffect,
   ShowGenerationSettings,
 } from "@/lighting/show/types";
+import type { Fixture } from "@/lighting/types";
 
 function pushEffect(
   effects: LightingEffect[],
@@ -58,8 +59,10 @@ export function programSectionLooks(
   rng: () => number,
   settings: ShowGenerationSettings,
   beatTimes: number[],
-): LightingEffect[] {
+  fixtures: readonly Fixture[],
+): ProgrammedLooks {
   const effects: LightingEffect[] = [];
+  const windows: LookWindow[] = [];
   const duration = Math.max(0.05, section.endSeconds - section.startSeconds);
   const beams = ids(assignments, ["rear-beams"]);
   const spots = ids(assignments, ["front-moving-heads"]);
@@ -70,6 +73,12 @@ export function programSectionLooks(
   const strobes = ids(assignments, ["strobes"]);
   const bpm = analysis.bpm > 0 ? analysis.bpm : 120;
   const showGenre = inferShowGenre(analysis);
+  const style = showStyleFor(showGenre, settings.seed);
+  const songKey = songLookKey({
+    bpm,
+    durationSeconds: analysis.durationSeconds,
+    sectionCount: analysis.sections.length,
+  });
   const dropIndex = analysis.sections
     .filter((entry) => entry.kind === "drop")
     .findIndex(
@@ -79,15 +88,15 @@ export function programSectionLooks(
     );
   const palette = paletteForGenre(
     showGenre,
-    Math.floor(settings.seed + dropIndex * 11 + section.startSeconds),
+    Math.floor(settings.seed + dropIndex * 11 + section.startSeconds + songKey),
   );
   const phrases = phrasesForSection(
     section,
     beatTimes,
     section.kind === "build-up" ? 4 : phraseBeatCount(showGenre),
   );
-  const phaserDefaults = phaserDefaultsForGenre(showGenre);
   let previousBeamMove: PhraseAction | undefined;
+  let previousLookName: string | undefined;
 
   if (section.kind === "fake-drop") {
     const hitAt = nearestBeatTime(
@@ -153,7 +162,7 @@ export function programSectionLooks(
       duration <= 0
         ? 0
         : clamp01((phraseAnchor - section.startSeconds) / duration);
-    const rawCue = cueForPhrase({
+    const cue = cueForPhrase({
       kind: section.kind,
       feel,
       palette,
@@ -162,16 +171,18 @@ export function programSectionLooks(
       sectionStart: section.startSeconds,
       progress,
       previousBeamMove,
+      previousLookName,
+      genre: showGenre,
+      style,
+      songKey,
     });
-    const phraseBars =
-      section.kind === "build-up" ? 4 : phraseBeatCount(showGenre);
-    const cue = applyGenreSequenceRules(
-      showGenre,
-      section.kind,
-      rawCue,
-      phraseBars,
-    );
     previousBeamMove = cue.beamAction;
+    previousLookName = cue.name;
+    windows.push({
+      startSeconds: phrase.startSeconds,
+      endSeconds: phrase.endSeconds,
+      cue,
+    });
     const fade = fadeForSection(section.kind, phrase.index === 0);
     const fadeOut =
       phrase.index === phrases.length - 1
@@ -183,114 +194,25 @@ export function programSectionLooks(
             ? 0.12
             : 0.7
         : fade;
-    const liveBeams = cue.cast.beams
-      ? sliceFixtureIds(beams, cue.beamSlice)
-      : [];
-    const liveSpots = cue.cast.spots
-      ? sliceFixtureIds(spots, cue.spotSlice)
-      : [];
-    const liveWashes = cue.cast.washes
-      ? sliceFixtureIds(washes, cue.washSlice)
-      : [];
 
-    if (liveBeams.length > 0) {
-      programGroupLook({
-        effects,
-        rng,
-        settings,
-        start: phrase.startSeconds,
-        length,
-        fade,
-        fadeOut,
-        cue,
-        fixtureIds: liveBeams,
-        groups: groupIds(assignments, ["rear-beams"]),
-        look: cue.beamLook,
-        action: cue.beamAction,
-        color: cue.colors.color,
-        secondary: cue.colors.secondary,
-        intensity: cue.beamIntensity,
-        bpm,
-        phaserDefaults,
-      });
-    }
-    if (liveSpots.length > 0) {
-      programGroupLook({
-        effects,
-        rng,
-        settings,
-        start: phrase.startSeconds,
-        length,
-        fade,
-        fadeOut,
-        cue,
-        fixtureIds: liveSpots,
-        groups: groupIds(assignments, ["front-moving-heads"]),
-        look: cue.spotLook,
-        action: cue.spotAction,
-        color: cue.colors.secondary,
-        secondary: cue.colors.accent,
-        intensity: cue.spotIntensity,
-        bpm,
-        phaserDefaults,
-      });
-    }
-    if (liveWashes.length > 0) {
-      programGroupLook({
-        effects,
-        rng,
-        settings,
-        start: phrase.startSeconds,
-        length,
-        fade,
-        fadeOut,
-        cue,
-        fixtureIds: liveWashes,
-        groups: groupIds(assignments, ["wash"]),
-        look: cue.washLook,
-        action: cue.washAction,
-        color: cue.colors.wash,
-        secondary: cue.colors.color,
-        intensity: cue.washIntensity,
-        bpm,
-        phaserDefaults,
-      });
-    }
-    if (lasers.length > 0 && cue.cast.lasers) {
-      programGroupLook({
-        effects,
-        rng,
-        settings,
-        start: phrase.startSeconds,
-        length,
-        fade,
-        fadeOut,
-        cue,
-        fixtureIds: lasers,
-        groups: groupIds(assignments, ["lasers"]),
-        look: cue.laserLook,
-        action: cue.laserAction,
-        color: cue.colors.accent,
-        secondary: cue.colors.color,
-        intensity: cue.laserIntensity,
-        bpm,
-        phaserDefaults,
-      });
-    }
-
-    if (cue.cast.bars && bars.length > 0) {
-      programBars({
-        effects,
-        rng,
-        settings,
-        start: phrase.startSeconds,
-        length,
-        cue,
-        bars,
-        groups: groupIds(assignments, ["led-bars", "led-strips"]),
-        bpm,
-      });
-    }
+    programRigPhrase({
+      effects,
+      rng,
+      settings,
+      start: phrase.startSeconds,
+      length,
+      fade,
+      fadeOut,
+      cue,
+      fixtures,
+      beams,
+      spots,
+      washes,
+      lasers,
+      bars,
+      assignments,
+      bpm,
+    });
   });
 
   if (
@@ -325,19 +247,24 @@ export function programSectionLooks(
   }
 
   if (section.kind === "drop") {
-    const colors = cueForPhrase({
-      kind: section.kind,
-      feel: measurePhraseFeel(
-        analysis,
-        section.startSeconds,
-        Math.min(section.endSeconds, section.startSeconds + 1),
-      ),
-      palette,
-      seed: settings.seed,
-      phraseIndex: 0,
-      sectionStart: section.startSeconds,
-      progress: 0,
-    }).colors;
+    const colors =
+      windows[0]?.cue.colors ??
+      cueForPhrase({
+        kind: section.kind,
+        feel: measurePhraseFeel(
+          analysis,
+          section.startSeconds,
+          Math.min(section.endSeconds, section.startSeconds + 1),
+        ),
+        palette,
+        seed: settings.seed,
+        phraseIndex: 0,
+        sectionStart: section.startSeconds,
+        progress: 0,
+        genre: showGenre,
+        style,
+        songKey,
+      }).colors;
     pushEffect(
       effects,
       makeEffect(
@@ -375,10 +302,89 @@ export function programSectionLooks(
     );
   }
 
-  return effects;
+  return { effects, windows };
 }
 
-function programGroupLook(input: {
+function programRigPhrase(input: {
+  effects: LightingEffect[];
+  rng: () => number;
+  settings: ShowGenerationSettings;
+  start: number;
+  length: number;
+  fade: number;
+  fadeOut: number;
+  cue: PhraseCue;
+  fixtures: readonly Fixture[];
+  beams: string[];
+  spots: string[];
+  washes: string[];
+  lasers: string[];
+  bars: string[];
+  assignments: ReturnType<typeof assignShowFixtureGroups>;
+  bpm: number;
+}): void {
+  const liveBeams = input.cue.cast.beams
+    ? sliceFixturesByPosition(input.fixtures, input.beams, input.cue.beamSlice)
+    : [];
+  const liveSpots = input.cue.cast.spots
+    ? sliceFixturesByPosition(input.fixtures, input.spots, input.cue.spotSlice)
+    : [];
+  const liveWashes = input.cue.cast.washes
+    ? sliceFixturesByPosition(input.fixtures, input.washes, input.cue.washSlice)
+    : [];
+
+  programMoverLayer({
+    ...input,
+    fixtureIds: liveBeams,
+    groups: groupIds(input.assignments, ["rear-beams"]),
+    look: input.cue.beamLook,
+    action: input.cue.beamAction,
+    color: input.cue.colors.color,
+    secondary: input.cue.colors.secondary,
+    intensity: input.cue.beamIntensity,
+    role: "beams",
+  });
+  programMoverLayer({
+    ...input,
+    fixtureIds: liveSpots,
+    groups: groupIds(input.assignments, ["front-moving-heads"]),
+    look: input.cue.spotLook,
+    action: input.cue.spotAction,
+    color: resolveLayerColor("amber", input.cue.colors),
+    secondary: input.cue.colors.accent,
+    intensity: input.cue.spotIntensity,
+    role: "spots",
+  });
+  programMoverLayer({
+    ...input,
+    fixtureIds: liveWashes,
+    groups: groupIds(input.assignments, ["wash"]),
+    look: input.cue.washLook,
+    action: input.cue.washAction,
+    color: input.cue.colors.wash,
+    secondary: input.cue.colors.color,
+    intensity: input.cue.washIntensity,
+    role: "washes",
+  });
+  if (input.lasers.length > 0 && input.cue.cast.lasers) {
+    programMoverLayer({
+      ...input,
+      fixtureIds: input.lasers,
+      groups: groupIds(input.assignments, ["lasers"]),
+      look: input.cue.laserLook,
+      action: input.cue.laserAction,
+      color: input.cue.colors.accent,
+      secondary: input.cue.colors.color,
+      intensity: input.cue.laserIntensity,
+      role: "lasers",
+    });
+  }
+  if (input.cue.cast.bars && input.bars.length > 0) {
+    programBars(input);
+  }
+}
+
+function programMoverLayer(input: {
   effects: LightingEffect[];
   rng: () => number;
   settings: ShowGenerationSettings;
@@ -395,8 +401,11 @@ function programGroupLook(input: {
   secondary: PhraseCue["colors"]["secondary"];
   intensity: number;
   bpm: number;
-  phaserDefaults: ReturnType<typeof phaserDefaultsForGenre>;
+  role: string;
 }): void {
+  if (input.fixtureIds.length === 0) {
+    return;
+  }
   pushEffect(
     input.effects,
     makeEffect(
@@ -408,13 +417,14 @@ function programGroupLook(input: {
       input.groups,
       input.settings,
       {
-        name: `position ${input.look}`,
+        name: `${input.cue.name} ${input.role}`,
         intensity: input.intensity,
         phase: phaseForLook(input.look),
         color: input.color,
         secondaryColor: input.secondary,
         fadeInSeconds: input.fade,
         fadeOutSeconds: input.fadeOut,
+        direction: 1,
       },
     ),
   );
@@ -432,6 +442,7 @@ function programGroupLook(input: {
       input.groups,
       input.settings,
       {
+        name: `${input.cue.name} ${input.role} ${input.action}`,
         intensity: input.intensity,
         speed: cyclesPerSecond(input.bpm, input.cue.moveBeats),
         amplitude: input.cue.amplitude,
@@ -439,9 +450,10 @@ function programGroupLook(input: {
         secondaryColor: input.secondary,
         fadeInSeconds: Math.min(0.2, input.fade),
         fadeOutSeconds: Math.min(0.16, input.fadeOut),
-        spread: input.phaserDefaults.spread,
-        transition: input.phaserDefaults.transition,
-        beatWidth: input.phaserDefaults.widthBeats,
+        spread: input.cue.spread,
+        transition: input.cue.transition,
+        beatWidth: input.cue.moveBeats,
+        direction: 1,
       },
     ),
   );
@@ -455,7 +467,7 @@ function programBars(input: {
   length: number;
   cue: PhraseCue;
   bars: string[];
-  groups: string[];
+  assignments: ReturnType<typeof assignShowFixtureGroups>;
   bpm: number;
 }): void {
   const type =
@@ -474,13 +486,18 @@ function programBars(input: {
       input.start,
       input.length,
       input.bars,
-      input.groups,
+      groupIds(input.assignments, ["led-bars", "led-strips"]),
       input.settings,
       {
+        name: `${input.cue.name} bars`,
         intensity: input.cue.barIntensity,
         speed: cyclesPerSecond(input.bpm, input.cue.barBeats),
         color: input.cue.colors.color,
         secondaryColor: input.cue.colors.secondary,
+        spread: input.cue.spread,
+        transition: input.cue.transition,
+        beatWidth: input.cue.barBeats,
+        direction: 1,
       },
     ),
   );
