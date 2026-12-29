@@ -1,12 +1,16 @@
 import { migrateProjectData } from "@/core/project/migrate";
 import { generateProjectShow } from "@/core/project/showMutations";
 import {
+  CROWD_RIG_SCHEMA_VERSION,
+  FIXTURE_LAYOUT_SCHEMA_VERSION,
   HUNG_FIXTURE_SCHEMA_VERSION,
   LEGACY_PROJECT_SCHEMA_VERSION,
   PREVIOUS_PROJECT_SCHEMA_VERSION,
   PROJECT_FORMAT,
   PROJECT_SCHEMA_VERSION,
   ROOF_STRIP_SCHEMA_VERSION,
+  SCALE_RIG_SCHEMA_VERSION,
+  TEMPLATE_RIG_SCHEMA_VERSION,
   WAREHOUSE_LIGHTING_SCHEMA_VERSION,
   type LightingProject,
   type ProjectSummary,
@@ -52,7 +56,11 @@ export function deserializeProject(value: unknown): ValidationResult {
     value.schemaVersion !== HUNG_FIXTURE_SCHEMA_VERSION &&
     value.schemaVersion !== PREVIOUS_PROJECT_SCHEMA_VERSION &&
     value.schemaVersion !== WAREHOUSE_LIGHTING_SCHEMA_VERSION &&
-    value.schemaVersion !== ROOF_STRIP_SCHEMA_VERSION
+    value.schemaVersion !== ROOF_STRIP_SCHEMA_VERSION &&
+    value.schemaVersion !== TEMPLATE_RIG_SCHEMA_VERSION &&
+    value.schemaVersion !== CROWD_RIG_SCHEMA_VERSION &&
+    value.schemaVersion !== FIXTURE_LAYOUT_SCHEMA_VERSION &&
+    value.schemaVersion !== SCALE_RIG_SCHEMA_VERSION
   ) {
     return {
       ok: false,

@@ -1,17 +1,24 @@
 import { createId } from "@/core/ids";
 import { generateProjectShow } from "@/core/project/showMutations";
 import {
+  CROWD_RIG_SCHEMA_VERSION,
+  FIXTURE_LAYOUT_SCHEMA_VERSION,
   HUNG_FIXTURE_SCHEMA_VERSION,
   LEGACY_PROJECT_SCHEMA_VERSION,
   PREVIOUS_PROJECT_SCHEMA_VERSION,
   PROJECT_SCHEMA_VERSION,
   ROOF_STRIP_SCHEMA_VERSION,
+  SCALE_RIG_SCHEMA_VERSION,
+  TEMPLATE_RIG_SCHEMA_VERSION,
   WAREHOUSE_LIGHTING_SCHEMA_VERSION,
 } from "@/core/project/types";
 import { validateLightingProject } from "@/core/project/validate";
+import { aimMovingHeadAt } from "@/lighting/aim";
+import { boothAimTarget } from "@/lighting/boothAim";
 import {
   createInitialGroups,
-  groupNameForFixtureType,
+  groupNameForFixture,
+  INITIAL_GROUP_NAMES,
 } from "@/lighting/groups";
 import {
   createInitialInventory,
@@ -20,10 +27,11 @@ import {
 import { FIXTURE_PROFILES } from "@/lighting/profiles";
 import type { Fixture, FixtureGroup, FixtureProfile } from "@/lighting/types";
 import { applyEdmMainstageRig } from "@/stage/edmMainstage";
+import { createStageFromTemplate } from "@/stage/templates";
 import type { Stage } from "@/stage/types";
 import {
-  WAREHOUSE_RAVE_TEMPLATE_ID,
   createWarehouseRave,
+  WAREHOUSE_RAVE_TEMPLATE_ID,
 } from "@/stage/warehouseRave";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -156,6 +164,22 @@ function ensureGroups(groups: unknown): FixtureGroup[] {
   return next;
 }
 
+const LEGACY_GROUP_NAMES = new Set(["Rear Beams", "Wash Fixtures", "LED Bars"]);
+
+function dropLegacyGroups(
+  groups: FixtureGroup[],
+  fixtures: Fixture[],
+): FixtureGroup[] {
+  const used = new Set(fixtures.map((fixture) => fixture.groupId));
+  const initial = new Set<string>(INITIAL_GROUP_NAMES);
+  return groups.filter((group) => {
+    if (initial.has(group.name) || used.has(group.id)) {
+      return true;
+    }
+    return !LEGACY_GROUP_NAMES.has(group.name);
+  });
+}
+
 function remountAndAddFixtures(
   fixtures: unknown,
   groups: FixtureGroup[],
@@ -173,7 +197,7 @@ function remountAndAddFixtures(
     const existing = previousByName.get(fresh.name);
     const group =
       groups.find(
-        (entry) => entry.name === groupNameForFixtureType(fresh.type),
+        (entry) => entry.name === groupNameForFixture(fresh.type, fresh.name),
       ) ?? groups[0];
     if (
       existing &&
@@ -183,10 +207,7 @@ function remountAndAddFixtures(
       return {
         ...fresh,
         id: existing.id,
-        groupId:
-          typeof existing.groupId === "string"
-            ? existing.groupId
-            : (group?.id ?? null),
+        groupId: group?.id ?? fresh.groupId,
         state: isRecord(existing.state)
           ? {
               ...fresh.state,
@@ -230,26 +251,13 @@ function migrateWarehouseLighting(
 
   const migrated = {
     ...value,
-    schemaVersion: PROJECT_SCHEMA_VERSION,
+    schemaVersion: TEMPLATE_RIG_SCHEMA_VERSION,
     stage,
     groups,
     profiles,
     fixtures: remountAndAddFixtures(value.fixtures, groups, templateId),
   };
-  const validated = validateLightingProject(migrated);
-  if (!validated.ok) {
-    return migrated;
-  }
-
-  const generated = validated.project.show.generated;
-  if (validated.project.analysis && generated) {
-    return generateProjectShow(
-      validated.project,
-      generated.settings,
-    ) as unknown as Record<string, unknown>;
-  }
-
-  return validated.project as unknown as Record<string, unknown>;
+  return finishMigratedProject(migrated);
 }
 
 export function migrateProjectData(value: unknown): unknown {
@@ -279,6 +287,15 @@ export function migrateProjectData(value: unknown): unknown {
     current = migrateRoofStrips(current);
   }
 
+  if (
+    current.schemaVersion === TEMPLATE_RIG_SCHEMA_VERSION ||
+    current.schemaVersion === CROWD_RIG_SCHEMA_VERSION ||
+    current.schemaVersion === FIXTURE_LAYOUT_SCHEMA_VERSION ||
+    current.schemaVersion === SCALE_RIG_SCHEMA_VERSION
+  ) {
+    current = migrateTemplateRig(current);
+  }
+
   return current;
 }
 
@@ -289,10 +306,16 @@ function migrateRoofStrips(
   const groups = ensureGroups(value.groups);
   const migrated = {
     ...value,
-    schemaVersion: PROJECT_SCHEMA_VERSION,
+    schemaVersion: TEMPLATE_RIG_SCHEMA_VERSION,
     groups,
     fixtures: remountAndAddFixtures(value.fixtures, groups, templateId),
   };
+  return finishMigratedProject(migrated);
+}
+
+function finishMigratedProject(
+  migrated: Record<string, unknown>,
+): Record<string, unknown> {
   const validated = validateLightingProject(migrated);
   if (!validated.ok) {
     return migrated;
@@ -307,4 +330,56 @@ function migrateRoofStrips(
   }
 
   return validated.project as unknown as Record<string, unknown>;
+}
+
+function aimBoothSpots(fixtures: Fixture[], templateId: string): Fixture[] {
+  const target = boothAimTarget(templateId);
+  return fixtures.map((fixture) => {
+    if (fixture.type !== "moving-head-spot") {
+      return fixture;
+    }
+    const aim = aimMovingHeadAt(fixture, target);
+    return {
+      ...fixture,
+      state: {
+        ...fixture.state,
+        pan: aim.pan,
+        tilt: aim.tilt,
+      },
+    };
+  });
+}
+
+function migrateTemplateRig(
+  value: Record<string, unknown>,
+): Record<string, unknown> {
+  const templateId = stageTemplateId(value);
+  const groups = ensureGroups(value.groups);
+  const profiles = ensureProfiles(value.profiles);
+  let stage = value.stage;
+
+  if (
+    isRecord(value.stage) &&
+    typeof value.stage.templateId === "string" &&
+    Array.isArray(value.stage.objects)
+  ) {
+    stage = preserveStageIds(
+      value.stage as unknown as Stage,
+      createStageFromTemplate(templateId),
+    );
+  }
+
+  const fixtures = aimBoothSpots(
+    remountAndAddFixtures(value.fixtures, groups, templateId),
+    templateId,
+  );
+  const migrated = {
+    ...value,
+    schemaVersion: PROJECT_SCHEMA_VERSION,
+    stage,
+    groups: dropLegacyGroups(groups, fixtures),
+    profiles,
+    fixtures,
+  };
+  return finishMigratedProject(migrated);
 }

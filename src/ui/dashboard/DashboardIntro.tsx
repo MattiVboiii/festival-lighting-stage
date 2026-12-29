@@ -8,8 +8,9 @@ export function DashboardIntro() {
         Design a festival rig, analyze a song, and preview a generated lightshow.
       </h1>
       <p className="mt-2 max-w-3xl text-xs leading-5 text-zinc-400">
-        Create a project from the outdoor mainstage or the warehouse rave hall.
-        Upload MP3, WAV, or FLAC audio, analyze it on this device, then generate
+        Create a project from the outdoor mainstage, warehouse rave hall, or
+        Rotterdam dock hall. Upload MP3, WAV, or FLAC audio, analyze it on this
+        device, then generate
         and preview a synchronized show in 3D. Manual timeline editing, video
         export, and DMX output are not in this beta.
       </p>

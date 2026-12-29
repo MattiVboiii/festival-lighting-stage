@@ -213,7 +213,7 @@ export function cueForBuildup(input: {
     washLook: washLooks[stage] ?? "floor",
     laserLook: "fan",
     beamAction,
-    spotAction: stage >= 2 ? "alternating" : "hold",
+    spotAction: "hold",
     washAction: "hold",
     laserAction: "hold",
     barPattern: stage === 0 ? "wash" : stage === 1 ? "chase" : "color-chase",
@@ -421,7 +421,7 @@ function actionsForPhrase(
   if (scene === "vocal") {
     return {
       beamAction: "hold",
-      spotAction: hash % 2 === 0 ? "alternating" : "hold",
+      spotAction: "hold",
       washAction: "hold",
       laserAction: "hold",
     };
@@ -448,7 +448,7 @@ function actionsForPhrase(
   }
   return {
     beamAction: movingAction(GROOVE_RHYTHM, hash, 6, previousBeamAction),
-    spotAction: hash % 2 === 0 ? "alternating" : "hold",
+    spotAction: "hold",
     washAction: "hold",
     laserAction: "hold",
   };

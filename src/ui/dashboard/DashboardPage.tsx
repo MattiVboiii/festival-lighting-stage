@@ -135,7 +135,7 @@ export function DashboardPage() {
           <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
             New Project
           </div>
-          <div className="mb-3 grid gap-2 sm:grid-cols-2">
+          <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {STAGE_TEMPLATES.map((template) => {
               const selected = template.id === templateId;
               return (
@@ -209,8 +209,8 @@ export function DashboardPage() {
               <FolderOpen className="text-zinc-600" size={28} />
               <div className="text-sm text-zinc-300">No projects yet</div>
               <p className="max-w-sm text-xs leading-5 text-zinc-500">
-                Create a project from the EDM mainstage or the warehouse rave
-                hall. Projects and songs stay in this browser.
+                Create a project from the EDM mainstage, warehouse rave hall, or
+                Rotterdam dock hall. Projects and songs stay in this browser.
               </p>
             </div>
           ) : (

@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  BLINDER_DEPTH,
+  BLINDER_HEIGHT,
+  BLINDER_WIDTH,
+  LED_BAR_LENGTH,
+  LED_STRIP_LENGTH,
+} from "@/lighting/fixtureScale";
 import type { Fixture, FixtureProfile, FixtureState } from "@/lighting/types";
 import { rgbToHex } from "@/renderer/coords";
 import { FixtureAccentLight } from "@/renderer/fixtures/FixtureAccentLight";
@@ -59,35 +66,35 @@ export function StaticFixture({ fixture, showBeam }: StaticFixtureProps) {
     return (
       <group ref={groupRef}>
         <mesh>
-          <boxGeometry args={[5.15, 0.08, 0.12]} />
+          <boxGeometry args={[LED_STRIP_LENGTH, 0.14, 0.18]} />
           <meshStandardMaterial {...housing} />
         </mesh>
-        <mesh position={[0, -0.05, 0]}>
-          <boxGeometry args={[5.05, 0.025, 0.08]} />
+        <mesh position={[0, -0.08, 0]}>
+          <boxGeometry args={[LED_STRIP_LENGTH - 0.12, 0.042, 0.12]} />
           <meshStandardMaterial
             color={color}
             emissive={color}
-            emissiveIntensity={0.35 + initial.dimmer * 2.4}
+            emissiveIntensity={0.7 + initial.dimmer * 3.1}
             toneMapped={false}
           />
         </mesh>
-        {Array.from({ length: 24 }, (_, index) => (
-          <mesh key={index} position={[-2.3 + index * 0.2, -0.055, 0]}>
-            <boxGeometry args={[0.12, 0.02, 0.06]} />
+        {Array.from({ length: 32 }, (_, index) => (
+          <mesh key={index} position={[-3.255 + index * 0.21, -0.062, 0]}>
+            <boxGeometry args={[0.14, 0.024, 0.07]} />
             <meshStandardMaterial
               color={color}
               emissive={color}
-              emissiveIntensity={0.28 + initial.dimmer * 2.1}
+              emissiveIntensity={0.55 + initial.dimmer * 2.6}
               toneMapped={false}
             />
           </mesh>
         ))}
         <pointLight
-          position={[0, -0.2, 0]}
+          position={[0, -0.24, 0]}
           color={color}
-          intensity={4 + initial.dimmer * 8}
-          distance={9}
-          decay={1.7}
+          intensity={6 + initial.dimmer * 10}
+          distance={14}
+          decay={1.6}
         />
       </group>
     );
@@ -97,7 +104,7 @@ export function StaticFixture({ fixture, showBeam }: StaticFixtureProps) {
     return (
       <group ref={groupRef}>
         <mesh>
-          <boxGeometry args={[1.22, 0.13, 0.16]} />
+          <boxGeometry args={[LED_BAR_LENGTH, 0.13, 0.16]} />
           <meshStandardMaterial {...housing} />
         </mesh>
         <mesh position={[0, 0.075, 0]}>
@@ -151,8 +158,8 @@ export function StaticFixture({ fixture, showBeam }: StaticFixtureProps) {
   if (fixture.type === "blinder") {
     return (
       <group ref={groupRef}>
-        <mesh position={[0, -0.26, 0]}>
-          <boxGeometry args={[0.5, 0.04, 0.14]} />
+        <mesh position={[0, -BLINDER_HEIGHT / 2 - 0.04, 0]}>
+          <boxGeometry args={[0.72, 0.05, 0.16]} />
           <meshStandardMaterial
             color="#2e333b"
             metalness={0.78}
@@ -160,11 +167,11 @@ export function StaticFixture({ fixture, showBeam }: StaticFixtureProps) {
           />
         </mesh>
         <mesh>
-          <boxGeometry args={[0.78, 0.46, 0.18]} />
+          <boxGeometry args={[BLINDER_WIDTH, BLINDER_HEIGHT, BLINDER_DEPTH]} />
           <meshStandardMaterial {...housing} />
         </mesh>
-        <mesh position={[0, 0, -0.1]}>
-          <boxGeometry args={[0.7, 0.4, 0.04]} />
+        <mesh position={[0, 0, -BLINDER_DEPTH / 2 - 0.01]}>
+          <boxGeometry args={[BLINDER_WIDTH - 0.1, BLINDER_HEIGHT - 0.08, 0.04]} />
           <meshStandardMaterial
             color="#2a2418"
             metalness={0.55}
@@ -172,22 +179,22 @@ export function StaticFixture({ fixture, showBeam }: StaticFixtureProps) {
           />
         </mesh>
         {[
-          [-0.17, 0.1],
-          [0.17, 0.1],
-          [-0.17, -0.1],
-          [0.17, -0.1],
+          [-0.32, 0.22],
+          [0.32, 0.22],
+          [-0.32, -0.22],
+          [0.32, -0.22],
         ].map(([x, y]) => (
-          <group key={`${x}-${y}`} position={[x, y, 0.08]}>
+          <group key={`${x}-${y}`} position={[x, y, BLINDER_DEPTH / 2 - 0.02]}>
             <mesh rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.1, 0.07, 0.08, 16]} />
+              <cylinderGeometry args={[0.16, 0.12, 0.1, 16]} />
               <meshStandardMaterial
                 color="#3a3324"
                 metalness={0.7}
                 roughness={0.28}
               />
             </mesh>
-            <mesh position={[0, 0, 0.045]}>
-              <circleGeometry args={[0.078, 20]} />
+            <mesh position={[0, 0, 0.055]}>
+              <circleGeometry args={[0.13, 20]} />
               <meshStandardMaterial
                 color={color}
                 emissive={color}
@@ -228,27 +235,29 @@ export function StaticFixture({ fixture, showBeam }: StaticFixtureProps) {
         <boxGeometry args={[0.52, 0.24, 0.04]} />
         <meshStandardMaterial color="#8d939c" metalness={0.6} roughness={0.3} />
       </mesh>
-      {Array.from({ length: 7 }, (_, index) => -0.24 + index * 0.08).map((x) => (
-        <group key={x} position={[x, 0, 0.1]}>
-          <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.028, 0.034, 0.2, 10]} />
-            <meshStandardMaterial
-              color="#b8bec6"
-              metalness={0.35}
-              roughness={0.35}
-            />
-          </mesh>
-          <mesh position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.022, 0.022, 0.16, 10]} />
-            <meshStandardMaterial
-              color={color}
-              emissive={color}
-              emissiveIntensity={0.28 + initial.dimmer * 2.1 + 0.55}
-              toneMapped={false}
-            />
-          </mesh>
-        </group>
-      ))}
+      {Array.from({ length: 7 }, (_, index) => -0.24 + index * 0.08).map(
+        (x) => (
+          <group key={x} position={[x, 0, 0.1]}>
+            <mesh rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.028, 0.034, 0.2, 10]} />
+              <meshStandardMaterial
+                color="#b8bec6"
+                metalness={0.35}
+                roughness={0.35}
+              />
+            </mesh>
+            <mesh position={[0, 0, 0.12]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.022, 0.022, 0.16, 10]} />
+              <meshStandardMaterial
+                color={color}
+                emissive={color}
+                emissiveIntensity={0.28 + initial.dimmer * 2.1 + 0.55}
+                toneMapped={false}
+              />
+            </mesh>
+          </group>
+        ),
+      )}
       <mesh position={[0, 0, 0.12]}>
         <planeGeometry args={[0.5, 0.22]} />
         <meshStandardMaterial

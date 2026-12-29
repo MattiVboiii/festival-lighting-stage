@@ -99,7 +99,9 @@ function FixtureNodeComponent({ fixtureId }: FixtureNodeProps) {
       <mesh>
         <boxGeometry
           args={
-            fixture.type === "led-strip" ? [5.3, 0.4, 0.4] : [0.85, 0.85, 0.85]
+            fixture.type === "led-strip"
+              ? [7.35, 0.42, 0.42]
+              : [0.85, 0.85, 0.85]
           }
         />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -108,7 +110,9 @@ function FixtureNodeComponent({ fixtureId }: FixtureNodeProps) {
         <mesh>
           <boxGeometry
             args={
-              fixture.type === "led-strip" ? [5.3, 0.35, 0.35] : [0.7, 0.7, 0.7]
+              fixture.type === "led-strip"
+                ? [7.35, 0.38, 0.38]
+                : [0.7, 0.7, 0.7]
             }
           />
           <meshBasicMaterial color="#f0c36a" wireframe />

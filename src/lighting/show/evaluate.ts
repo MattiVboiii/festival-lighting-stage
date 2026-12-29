@@ -324,6 +324,10 @@ export function evaluateShowAtTime(
     if (!state) {
       continue;
     }
+    if (fixture.type === "moving-head-spot") {
+      state.pan = fixture.state.pan;
+      state.tilt = fixture.state.tilt;
+    }
     state.dimmer = clamp01(state.dimmer);
     state.strobe = clamp01(state.strobe);
     state.color = {

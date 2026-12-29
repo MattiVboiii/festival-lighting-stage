@@ -7,6 +7,8 @@ import type { WebGLRenderer } from "three";
 
 interface SceneLightingProps {
   indoor: boolean;
+  ceilingY?: number;
+  shadowSpan?: number;
 }
 
 let shadowRenderer: WebGLRenderer | null = null;
@@ -42,8 +44,14 @@ function CachedShadows() {
   return null;
 }
 
-export function SceneLighting({ indoor }: SceneLightingProps) {
+export function SceneLighting({
+  indoor,
+  ceilingY = 15.8,
+  shadowSpan = 40,
+}: SceneLightingProps) {
   if (indoor) {
+    const lightY = Math.max(22, ceilingY + 3.4);
+    const span = Math.max(40, shadowSpan);
     return (
       <>
         <CachedShadows />
@@ -56,7 +64,7 @@ export function SceneLighting({ indoor }: SceneLightingProps) {
             form="rect"
             intensity={2.4}
             color="#d7c4aa"
-            position={[0, 14, 0]}
+            position={[0, Math.max(14, ceilingY - 2), 0]}
             scale={[18, 28]}
             target={[0, 0, 0]}
           />
@@ -89,16 +97,16 @@ export function SceneLighting({ indoor }: SceneLightingProps) {
         <ambientLight intensity={0.08} />
         <directionalLight
           castShadow
-          position={[8, 22, -10]}
+          position={[8, lightY, -10]}
           intensity={0.55}
           color="#e6d3b8"
           shadow-mapSize={[1024, 1024]}
           shadow-camera-near={2}
-          shadow-camera-far={70}
-          shadow-camera-left={-34}
-          shadow-camera-right={34}
-          shadow-camera-top={40}
-          shadow-camera-bottom={-40}
+          shadow-camera-far={Math.max(70, ceilingY + 52)}
+          shadow-camera-left={-span}
+          shadow-camera-right={span}
+          shadow-camera-top={span}
+          shadow-camera-bottom={-span}
           shadow-bias={-0.00025}
         />
       </>

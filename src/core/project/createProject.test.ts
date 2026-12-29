@@ -2,8 +2,9 @@ import { createLightingProject } from "@/core/project/createProject";
 import { PROJECT_SCHEMA_VERSION } from "@/core/project/types";
 import { INITIAL_GROUP_NAMES } from "@/lighting/groups";
 import { TOTAL_FIXTURE_COUNT } from "@/lighting/inventory";
+import { ROTTERDAM_FIXTURE_COUNT } from "@/lighting/rotterdamPlacements";
 import { WAREHOUSE_FIXTURE_COUNT } from "@/lighting/warehousePlacements";
-import { TEMPLATE_1_ID, TEMPLATE_2_ID } from "@/stage/templates";
+import { TEMPLATE_1_ID, TEMPLATE_2_ID, TEMPLATE_3_ID } from "@/stage/templates";
 import { describe, expect, it } from "vitest";
 
 describe("createLightingProject", () => {
@@ -30,6 +31,28 @@ describe("createLightingProject", () => {
     expect(project.fixtures).toHaveLength(WAREHOUSE_FIXTURE_COUNT);
     expect(
       project.stage.objects.some((object) => object.kind === "pillar"),
+    ).toBe(true);
+    expect(project.groups.map((group) => group.name)).toEqual([
+      ...INITIAL_GROUP_NAMES,
+    ]);
+  });
+
+  it("creates a Rotterdam dock hall project from Template 3", () => {
+    const project = createLightingProject("Dock Test", TEMPLATE_3_ID);
+
+    expect(project.stage.templateId).toBe(TEMPLATE_3_ID);
+    expect(project.stage.name).toBe("Rotterdam Dock Hall");
+    expect(project.fixtures).toHaveLength(ROTTERDAM_FIXTURE_COUNT);
+    expect(
+      project.stage.objects.some((object) => object.name === "Main Stage Deck"),
+    ).toBe(true);
+    expect(
+      project.stage.objects.some((object) =>
+        object.name.includes("Hang Array"),
+      ),
+    ).toBe(true);
+    expect(
+      project.fixtures.some((fixture) => fixture.type === "led-strip"),
     ).toBe(true);
     expect(project.groups.map((group) => group.name)).toEqual([
       ...INITIAL_GROUP_NAMES,

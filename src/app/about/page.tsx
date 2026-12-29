@@ -21,7 +21,10 @@ export default function AboutPage() {
       </p>
       <h2 className="text-sm font-semibold text-zinc-200">What works now</h2>
       <ul className="list-disc space-y-1 pl-5">
-        <li>Outdoor EDM mainstage and indoor warehouse rave templates</li>
+        <li>
+          Outdoor EDM mainstage, indoor warehouse rave, and Rotterdam dock hall
+          templates
+        </li>
         <li>Fixture selection, transforms, grouping, and local save/load</li>
         <li>Local MP3, WAV, and FLAC import and analysis</li>
         <li>Automatic show generation and 3D preview synced to playback</li>

@@ -1,12 +1,24 @@
 import { INITIAL_GROUP_NAMES } from "@/lighting/groups";
-import type { ShowFixtureGroupAssignment, ShowGroupRole } from "@/lighting/show/types";
+import type {
+  ShowFixtureGroupAssignment,
+  ShowGroupRole,
+} from "@/lighting/show/types";
 import type { Fixture, FixtureGroup, FixtureType } from "@/lighting/types";
 
-const ROLE_BY_GROUP_NAME: Record<(typeof INITIAL_GROUP_NAMES)[number], ShowGroupRole> = {
+const ROLE_BY_GROUP_NAME: Record<
+  (typeof INITIAL_GROUP_NAMES)[number],
+  ShowGroupRole
+> = {
   "Front Moving Heads": "front-moving-heads",
-  "Rear Beams": "rear-beams",
-  "Wash Fixtures": "wash",
-  "LED Bars": "led-bars",
+  "Stage Beams": "rear-beams",
+  "Hall Beams": "rear-beams",
+  "Delay Beams": "rear-beams",
+  "Stage Washes": "wash",
+  "Hall Washes": "wash",
+  "Side Washes": "wash",
+  "Stage LED Bars": "led-bars",
+  "Hall LED Bars": "led-bars",
+  "Side LED Bars": "led-bars",
   "LED Strips": "led-strips",
   Lasers: "lasers",
   Blinders: "blinders",
@@ -26,7 +38,9 @@ const ROLE_BY_TYPE: Record<FixtureType, ShowGroupRole> = {
 
 function roleForGroup(group: FixtureGroup, fixtures: Fixture[]): ShowGroupRole {
   if (group.name in ROLE_BY_GROUP_NAME) {
-    return ROLE_BY_GROUP_NAME[group.name as (typeof INITIAL_GROUP_NAMES)[number]];
+    return ROLE_BY_GROUP_NAME[
+      group.name as (typeof INITIAL_GROUP_NAMES)[number]
+    ];
   }
 
   const members = fixtures.filter((fixture) => fixture.groupId === group.id);
@@ -95,5 +109,7 @@ export function fixturesForRole(
   assignments: readonly ShowFixtureGroupAssignment[],
   role: ShowGroupRole,
 ): string[] {
-  return assignments.filter((entry) => entry.role === role).flatMap((entry) => entry.fixtureIds);
+  return assignments
+    .filter((entry) => entry.role === role)
+    .flatMap((entry) => entry.fixtureIds);
 }

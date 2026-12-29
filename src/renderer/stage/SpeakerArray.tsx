@@ -120,7 +120,7 @@ export function SpeakerArray({ name, width, height, depth }: SpeakerArrayProps) 
   const cabinetCount = Math.max(2, Math.round(height / 0.72));
   const gap = 0.035;
   const cabinetHeight = (height - gap * (cabinetCount - 1)) / cabinetCount;
-  const flown = name.includes("Flown");
+  const flown = name.includes("Flown") || name.includes("Hang");
 
   return (
     <group>
@@ -145,12 +145,14 @@ export function SpeakerArray({ name, width, height, depth }: SpeakerArrayProps) 
             <boxGeometry args={[width * 1.05, 0.1, depth * 0.7]} />
             <meshStandardMaterial {...steel} />
           </mesh>
-          {[-width * 0.32, width * 0.32].map((x) => (
-            <mesh key={x} position={[x, height / 2 + 1.05, 0]}>
-              <cylinderGeometry args={[0.018, 0.018, 1.9, 8]} />
-              <meshStandardMaterial {...steel} />
-            </mesh>
-          ))}
+          {name.includes("Hang")
+            ? null
+            : [-width * 0.32, width * 0.32].map((x) => (
+                <mesh key={x} position={[x, height / 2 + 1.05, 0]}>
+                  <cylinderGeometry args={[0.018, 0.018, 1.9, 8]} />
+                  <meshStandardMaterial {...steel} />
+                </mesh>
+              ))}
         </group>
       ) : (
         <mesh position={[0, -height / 2 + 0.05, 0]}>

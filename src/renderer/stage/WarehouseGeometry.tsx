@@ -47,7 +47,14 @@ export function WarehouseGeometry({
 }: WarehouseGeometryProps) {
   switch (object.kind) {
     case "floor":
-      return <FloorMesh width={width} height={height} depth={depth} />;
+      return (
+        <FloorMesh
+          name={object.name}
+          width={width}
+          height={height}
+          depth={depth}
+        />
+      );
     case "wall":
       return (
         <WallMesh
@@ -58,9 +65,23 @@ export function WarehouseGeometry({
         />
       );
     case "ceiling":
-      return <CeilingMesh width={width} height={height} depth={depth} />;
+      return (
+        <CeilingMesh
+          name={object.name}
+          width={width}
+          height={height}
+          depth={depth}
+        />
+      );
     case "pillar":
-      return <PillarMesh width={width} height={height} depth={depth} />;
+      return (
+        <PillarMesh
+          name={object.name}
+          width={width}
+          height={height}
+          depth={depth}
+        />
+      );
     case "prop":
       return (
         <PropMesh
@@ -81,31 +102,42 @@ export function WarehouseGeometry({
 }
 
 function FloorMesh({
+  name,
   width,
   height,
   depth,
 }: {
+  name: string;
   width: number;
   height: number;
   depth: number;
 }) {
   const jointsX = [];
-  for (let x = -width / 2 + 6; x < width / 2; x += 6) {
+  const jointStep = name.includes("Dock") ? 4 : 6;
+  for (let x = -width / 2 + jointStep; x < width / 2; x += jointStep) {
     jointsX.push(x);
   }
   const jointsZ = [];
-  for (let z = -depth / 2 + 6; z < depth / 2; z += 6) {
+  for (let z = -depth / 2 + jointStep; z < depth / 2; z += jointStep) {
     jointsZ.push(z);
   }
+
+  const floorColor = name.includes("Crowd Control")
+    ? "#1c2128"
+    : name.includes("Festival")
+      ? "#16181d"
+      : name.includes("Dock")
+        ? "#2a3338"
+        : "#5c564d";
 
   return (
     <group>
       <mesh receiveShadow>
         <boxGeometry args={[width, height, depth]} />
         <meshStandardMaterial
-          color="#5c564d"
-          metalness={0.08}
-          roughness={0.48}
+          color={floorColor}
+          metalness={name.includes("Dock") ? 0.42 : 0.08}
+          roughness={name.includes("Dock") ? 0.38 : 0.48}
           polygonOffset
           polygonOffsetFactor={1}
           polygonOffsetUnits={1}
@@ -131,20 +163,22 @@ function FloorMesh({
           <meshStandardMaterial color="#2f2c28" roughness={0.95} />
         </mesh>
       ))}
-      <mesh
-        position={[0, height / 2 + 0.0015, 8]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        receiveShadow
-      >
-        <circleGeometry args={[7.4, 40]} />
-        <meshStandardMaterial
-          color="#3a332c"
-          roughness={0.82}
-          polygonOffset
-          polygonOffsetFactor={-1}
-          polygonOffsetUnits={-1}
-        />
-      </mesh>
+      {name.includes("Warehouse") || name.includes("Concrete") ? (
+        <mesh
+          position={[0, height / 2 + 0.0015, 8]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          receiveShadow
+        >
+          <circleGeometry args={[7.4, 40]} />
+          <meshStandardMaterial
+            color="#3a332c"
+            roughness={0.82}
+            polygonOffset
+            polygonOffsetFactor={-1}
+            polygonOffsetUnits={-1}
+          />
+        </mesh>
+      ) : null}
     </group>
   );
 }
@@ -162,7 +196,8 @@ function WallMesh({
 }) {
   const alongZ = depth > width;
   const span = alongZ ? depth : width;
-  const windowCount = Math.max(3, Math.floor(span / 9));
+  const dock = name.includes("Dock");
+  const windowCount = Math.max(3, Math.floor(span / (dock ? 7 : 9)));
   const windows = Array.from({ length: windowCount }, (_, index) => {
     const t = (index + 0.5) / windowCount - 0.5;
     return t * (span - 6);
@@ -172,7 +207,11 @@ function WallMesh({
     <group>
       <mesh>
         <boxGeometry args={[width, height, depth]} />
-        <meshStandardMaterial {...brick} />
+        <meshStandardMaterial
+          color={dock ? "#3a4a52" : brick.color}
+          metalness={dock ? 0.55 : brick.metalness}
+          roughness={dock ? 0.42 : brick.roughness}
+        />
       </mesh>
       <mesh position={[0, -height / 2 + 1.1, 0]}>
         <boxGeometry
@@ -182,7 +221,11 @@ function WallMesh({
             alongZ ? depth : depth + 0.04,
           ]}
         />
-        <meshStandardMaterial {...concrete} />
+        <meshStandardMaterial
+          color={dock ? "#1d272c" : concrete.color}
+          metalness={dock ? 0.35 : concrete.metalness}
+          roughness={dock ? 0.5 : concrete.roughness}
+        />
       </mesh>
       {windows.map((offset) => (
         <mesh
@@ -197,9 +240,15 @@ function WallMesh({
             args={alongZ ? [width + 0.06, 1.7, 2.4] : [2.4, 1.7, depth + 0.06]}
           />
           <meshStandardMaterial
-            color="#1a222c"
-            emissive={name.includes("Rear") ? "#3a2418" : "#243044"}
-            emissiveIntensity={0.28}
+            color={dock ? "#10242c" : "#1a222c"}
+            emissive={
+              dock
+                ? "#1c6d78"
+                : name.includes("Rear")
+                  ? "#3a2418"
+                  : "#243044"
+            }
+            emissiveIntensity={dock ? 0.42 : 0.28}
             metalness={0.2}
             roughness={0.18}
           />
@@ -210,16 +259,20 @@ function WallMesh({
 }
 
 function CeilingMesh({
+  name,
   width,
   height,
   depth,
 }: {
+  name: string;
   width: number;
   height: number;
   depth: number;
 }) {
+  const dock = name.includes("Dock");
   const ribs = [];
-  for (let x = -width / 2 + 1.4; x < width / 2; x += 1.4) {
+  const ribStep = dock ? 2.4 : 1.4;
+  for (let x = -width / 2 + ribStep; x < width / 2; x += ribStep) {
     ribs.push(x);
   }
 
@@ -228,9 +281,9 @@ function CeilingMesh({
       <mesh>
         <boxGeometry args={[width, height, depth]} />
         <meshStandardMaterial
-          color="#1b1d21"
-          metalness={0.45}
-          roughness={0.62}
+          color={dock ? "#152026" : "#1b1d21"}
+          metalness={dock ? 0.62 : 0.45}
+          roughness={dock ? 0.4 : 0.62}
         />
       </mesh>
       {ribs.map((x) => (
@@ -239,13 +292,13 @@ function CeilingMesh({
           <meshStandardMaterial {...darkSteel} />
         </mesh>
       ))}
-      {[-12, 12].map((x) => (
+      {(dock ? [-16, 16] : [-12, 12]).map((x) => (
         <mesh key={x} position={[x, -height / 2 - 0.02, 0]}>
-          <boxGeometry args={[6.4, 0.06, 10]} />
+          <boxGeometry args={[dock ? 8.2 : 6.4, 0.06, dock ? 14 : 10]} />
           <meshStandardMaterial
-            color="#2a3340"
-            emissive="#6d7f96"
-            emissiveIntensity={0.18}
+            color={dock ? "#1b333a" : "#2a3340"}
+            emissive={dock ? "#3ec6d0" : "#6d7f96"}
+            emissiveIntensity={dock ? 0.28 : 0.18}
             roughness={0.2}
           />
         </mesh>
@@ -255,14 +308,43 @@ function CeilingMesh({
 }
 
 function PillarMesh({
+  name,
   width,
   height,
   depth,
 }: {
+  name: string;
   width: number;
   height: number;
   depth: number;
 }) {
+  if (name.includes("Dock Column")) {
+    return (
+      <group>
+        <mesh>
+          <boxGeometry args={[width, height, depth]} />
+          <meshStandardMaterial
+            color="#4b5c64"
+            metalness={0.72}
+            roughness={0.32}
+          />
+        </mesh>
+        <mesh position={[0, -height / 2 + 0.7, 0]}>
+          <boxGeometry args={[width + 0.18, 1.4, depth + 0.18]} />
+          <meshStandardMaterial
+            color="#1a2428"
+            metalness={0.5}
+            roughness={0.4}
+          />
+        </mesh>
+        <mesh position={[0, height / 2 - 0.18, 0]}>
+          <boxGeometry args={[width + 0.22, 0.22, depth + 0.22]} />
+          <meshStandardMaterial {...steel} />
+        </mesh>
+      </group>
+    );
+  }
+
   return (
     <group>
       <mesh>
@@ -309,6 +391,7 @@ function PropMesh({
   if (
     name.includes("Pipe") ||
     name.includes("Cable Tray") ||
+    name.includes("Hang Array Cable") ||
     name.includes("Motor")
   ) {
     return <PipeMesh width={width} height={height} depth={depth} />;
@@ -326,8 +409,11 @@ function PropMesh({
       </mesh>
     );
   }
-  if (name.includes("Shutter")) {
+  if (name.includes("Shutter") || name.includes("Dock Gate")) {
     return <ShutterMesh width={width} height={height} depth={depth} />;
+  }
+  if (name.includes("Reference Person")) {
+    return <PersonMesh height={height} />;
   }
   if (
     (name.includes("Mezzanine") || name.includes("VIP")) &&
@@ -344,6 +430,18 @@ function PropMesh({
       <mesh>
         <boxGeometry args={[width, height, depth]} />
         <meshStandardMaterial color="#5b5348" roughness={0.86} />
+      </mesh>
+    );
+  }
+  if (name.includes("Catwalk") && !name.includes("Rail") && !name.includes("Post")) {
+    return (
+      <mesh>
+        <boxGeometry args={[width, height, depth]} />
+        <meshStandardMaterial
+          color="#3a4048"
+          metalness={0.55}
+          roughness={0.42}
+        />
       </mesh>
     );
   }
@@ -400,6 +498,38 @@ function PropMesh({
       <boxGeometry args={[width, height, depth]} />
       <meshStandardMaterial {...darkSteel} />
     </mesh>
+  );
+}
+
+function PersonMesh({ height }: { height: number }) {
+  const scale = height / 1.75;
+  return (
+    <group scale={[scale, scale, scale]}>
+      <mesh position={[0, 0.22, 0]}>
+        <capsuleGeometry args={[0.16, 0.58, 6, 10]} />
+        <meshStandardMaterial color="#2c333c" roughness={0.72} />
+      </mesh>
+      <mesh position={[0, 0.74, 0]}>
+        <sphereGeometry args={[0.135, 12, 10]} />
+        <meshStandardMaterial color="#c4a48a" roughness={0.62} />
+      </mesh>
+      <mesh position={[-0.09, -0.56, 0]}>
+        <capsuleGeometry args={[0.055, 0.52, 4, 8]} />
+        <meshStandardMaterial color="#1b2128" roughness={0.7} />
+      </mesh>
+      <mesh position={[0.09, -0.56, 0]}>
+        <capsuleGeometry args={[0.055, 0.52, 4, 8]} />
+        <meshStandardMaterial color="#1b2128" roughness={0.7} />
+      </mesh>
+      <mesh position={[-0.24, 0.18, 0]} rotation={[0, 0, 0.18]}>
+        <capsuleGeometry args={[0.045, 0.42, 4, 8]} />
+        <meshStandardMaterial color="#2c333c" roughness={0.72} />
+      </mesh>
+      <mesh position={[0.24, 0.18, 0]} rotation={[0, 0, -0.18]}>
+        <capsuleGeometry args={[0.045, 0.42, 4, 8]} />
+        <meshStandardMaterial color="#2c333c" roughness={0.72} />
+      </mesh>
+    </group>
   );
 }
 

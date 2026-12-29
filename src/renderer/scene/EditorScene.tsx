@@ -26,7 +26,11 @@ export function EditorScene() {
     <>
       <color attach="background" args={[environment.background]} />
       <Suspense fallback={null}>
-        <SceneLighting indoor={environment.indoor} />
+        <SceneLighting
+          indoor={environment.indoor}
+          ceilingY={environment.ceilingY}
+          shadowSpan={environment.shadowSpan}
+        />
       </Suspense>
 
       {showGrid ? (
@@ -40,7 +44,9 @@ export function EditorScene() {
             sectionSize={5}
             sectionThickness={1.1}
             sectionColor="#4b5563"
-            fadeDistance={environment.indoor ? 90 : 70}
+            fadeDistance={
+              environment.indoor ? Math.max(90, environment.groundSize * 0.55) : 70
+            }
             fadeStrength={1.2}
             infiniteGrid
           />

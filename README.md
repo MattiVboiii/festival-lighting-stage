@@ -6,7 +6,7 @@ Local-first 3D festival lighting editor with music analysis and automatic show g
 
 ## What you can do
 
-1. Create a project from the outdoor EDM mainstage or the warehouse rave hall.
+1. Create a project from the outdoor EDM mainstage, the warehouse rave hall, or the Rotterdam dock hall.
 2. Inspect the stage in the 3D viewport.
 3. Upload an MP3, WAV, or FLAC file. Audio stays on this device.
 4. Analyze the song locally.

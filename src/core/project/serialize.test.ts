@@ -8,10 +8,12 @@ import {
   serializeProjectJson,
 } from "@/core/project/serialize";
 import { generateProjectShow } from "@/core/project/showMutations";
+import { PROJECT_SCHEMA_VERSION } from "@/core/project/types";
 import {
   DEFAULT_SHOW_SETTINGS,
   SHOW_SCHEMA_VERSION,
 } from "@/lighting/show/types";
+import { WAREHOUSE_RAVE_TEMPLATE_ID } from "@/stage/warehouseRave";
 import { describe, expect, it } from "vitest";
 
 describe("project serialization", () => {
@@ -51,7 +53,7 @@ describe("project serialization", () => {
     if (!restored.ok) {
       return;
     }
-    expect(restored.project.schemaVersion).toBe(6);
+    expect(restored.project.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(restored.project.audio).toBeNull();
     expect(restored.project.show.generated).toBeNull();
   });
@@ -88,7 +90,7 @@ describe("project serialization", () => {
     const template = project.fixtures.find(
       (fixture) => fixture.name === "Beam R1",
     );
-    expect(restored.project.schemaVersion).toBe(6);
+    expect(restored.project.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(beam?.position).toEqual(template?.position);
     expect(beam?.rotation).toEqual(template?.rotation);
   });
@@ -112,7 +114,7 @@ describe("project serialization", () => {
             ),
         },
         fixtures: project.fixtures.map((fixture) =>
-          fixture.name === "Beam U1"
+          fixture.name === "Beam D1"
             ? { ...fixture, position: { ...fixture.position, z: 0.4 } }
             : fixture,
         ),
@@ -132,13 +134,13 @@ describe("project serialization", () => {
       (object) => object.name === "Left Rear Truss",
     );
     const beam = restored.project.fixtures.find(
-      (fixture) => fixture.name === "Beam U1",
+      (fixture) => fixture.name === "Beam D1",
     );
     const template = project.fixtures.find(
-      (fixture) => fixture.name === "Beam U1",
+      (fixture) => fixture.name === "Beam D1",
     );
 
-    expect(restored.project.schemaVersion).toBe(6);
+    expect(restored.project.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(roof?.position.z).toBe(
       project.stage.objects.find((object) => object.name === "Upper Roof Truss")
         ?.position.z,
@@ -182,7 +184,7 @@ describe("project serialization", () => {
       return;
     }
 
-    expect(restored.project.schemaVersion).toBe(6);
+    expect(restored.project.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(
       restored.project.stage.objects.some(
         (object) => object.name === "Disco Ball",
@@ -228,7 +230,7 @@ describe("project serialization", () => {
       return;
     }
 
-    expect(restored.project.schemaVersion).toBe(6);
+    expect(restored.project.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(
       restored.project.fixtures.some((fixture) => fixture.type === "led-strip"),
     ).toBe(false);
@@ -255,7 +257,7 @@ describe("project serialization", () => {
 
     const restored = deserializeProject({
       format: "fls-project",
-      schemaVersion: 6,
+      schemaVersion: PROJECT_SCHEMA_VERSION,
       project: {
         ...withShow,
         show: {
@@ -278,6 +280,101 @@ describe("project serialization", () => {
     expect(
       restored.project.show.generated?.effects.some(
         (effect) => effect.type === "position",
+      ),
+    ).toBe(true);
+  });
+
+  it("rebuilds schema version 7 warehouse stages without work crates", () => {
+    const project = createLightingProject(
+      "Warehouse Migrate",
+      WAREHOUSE_RAVE_TEMPLATE_ID,
+    );
+    const restored = deserializeProject({
+      format: "fls-project",
+      schemaVersion: 7,
+      project: {
+        ...project,
+        schemaVersion: 7,
+        stage: {
+          ...project.stage,
+          objects: [
+            ...project.stage.objects,
+            {
+              id: "obj_crate",
+              name: "Left Flight Case 1",
+              kind: "prop",
+              position: { x: -20.4, y: 0.48, z: 26.2 },
+              rotation: { x: 0, y: 0, z: 0 },
+              size: { x: 1.5, y: 0.96, z: 0.85 },
+              scale: { x: 1, y: 1, z: 1 },
+            },
+          ],
+        },
+      },
+    });
+
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) {
+      return;
+    }
+    expect(restored.project.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
+    expect(
+      restored.project.stage.objects.map((object) => object.name),
+    ).not.toContain("Left Flight Case 1");
+    expect(
+      restored.project.stage.objects.map((object) => object.name),
+    ).toContain("Reference Person");
+  });
+
+  it("rebuilds schema version 8 Rotterdam rigs with spatial groups", () => {
+    const project = createLightingProject("Dock Migrate", "rotterdam-dock");
+    const restored = deserializeProject({
+      format: "fls-project",
+      schemaVersion: 8,
+      project: {
+        ...project,
+        schemaVersion: 8,
+        stage: {
+          ...project.stage,
+          objects: [
+            ...project.stage.objects,
+            {
+              id: "obj_delay_barrier",
+              name: "Delay Crowd Barrier",
+              kind: "ground-element",
+              position: { x: 0, y: 0.59, z: -30 },
+              rotation: { x: 0, y: 0, z: 0 },
+              size: { x: 28, y: 1.18, z: 0.16 },
+              scale: { x: 1, y: 1, z: 1 },
+            },
+          ],
+        },
+        groups: [
+          ...project.groups,
+          {
+            id: "group_legacy_beams",
+            name: "Rear Beams",
+            visible: true,
+            color: "#5eb0ff",
+          },
+        ],
+      },
+    });
+
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) {
+      return;
+    }
+    expect(restored.project.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
+    expect(
+      restored.project.stage.objects.map((object) => object.name),
+    ).not.toContain("Delay Crowd Barrier");
+    expect(restored.project.groups.map((group) => group.name)).not.toContain(
+      "Rear Beams",
+    );
+    expect(
+      restored.project.fixtures.some((fixture) =>
+        fixture.name.startsWith("Beam Spine"),
       ),
     ).toBe(true);
   });

@@ -40,8 +40,13 @@ describe("EDM mainstage rig", () => {
     expect(topY("Right Vertical Truss")).toBeCloseTo(EDM_ROOF_Y);
     expect(topY("Left Rear Truss")).toBeCloseTo(EDM_ROOF_Y);
     expect(topY("Right Rear Truss")).toBeCloseTo(EDM_ROOF_Y);
-    expect(topY("Left Mid Support")).toBeCloseTo(13.6);
-    expect(topY("Right Mid Support")).toBeCloseTo(13.6);
+    expect(topY("Left Mid Support")).toBeCloseTo(14.2);
+    expect(topY("Right Mid Support")).toBeCloseTo(14.2);
+    expect(objectByName("Main Deck")?.size.x).toBeGreaterThan(32);
+    expect(objectByName("Main Deck")?.size.y).toBeGreaterThan(2.2);
+    expect(objectByName("Front Crowd Barrier")).toBeDefined();
+    expect(names).not.toContain("Delay Crowd Barrier");
+    expect(objectByName("Reference Person")?.size.y).toBeCloseTo(1.75);
 
     const roof = objectByName("Upper Roof Truss");
     const tower = objectByName("Left Stage Tower");
