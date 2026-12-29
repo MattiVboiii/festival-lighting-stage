@@ -8,7 +8,10 @@ import {
   serializeProjectJson,
 } from "@/core/project/serialize";
 import { generateProjectShow } from "@/core/project/showMutations";
-import { DEFAULT_SHOW_SETTINGS } from "@/lighting/show/types";
+import {
+  DEFAULT_SHOW_SETTINGS,
+  SHOW_SCHEMA_VERSION,
+} from "@/lighting/show/types";
 import { describe, expect, it } from "vitest";
 
 describe("project serialization", () => {
@@ -269,7 +272,9 @@ describe("project serialization", () => {
     if (!restored.ok) {
       return;
     }
-    expect(restored.project.show.generated?.schemaVersion).toBe(10);
+    expect(restored.project.show.generated?.schemaVersion).toBe(
+      SHOW_SCHEMA_VERSION,
+    );
     expect(
       restored.project.show.generated?.effects.some(
         (effect) => effect.type === "position",

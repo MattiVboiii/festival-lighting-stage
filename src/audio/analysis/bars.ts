@@ -205,10 +205,7 @@ function crestDb(bar: BarFeatures): number {
   return 20 * Math.log10(Math.max(bar.crest, 1e-9));
 }
 
-function musicBarMask(
-  bars: BarFeatures[],
-  durationSeconds: number,
-): boolean[] {
+function musicBarMask(bars: BarFeatures[], durationSeconds: number): boolean[] {
   const silence = trailingSilenceStart(bars, durationSeconds);
   const musicEnd = silence ?? bars.at(-1)?.endSeconds ?? durationSeconds;
   return bars.map((bar) => bar.startSeconds < musicEnd - 1);
@@ -297,7 +294,11 @@ function dropGroupsFromMask(
   return groups.filter((group) => group.end - group.start + 1 >= 4);
 }
 
-function lowMidContrast(bars: BarFeatures[], index: number, window = 2): number {
+function lowMidContrast(
+  bars: BarFeatures[],
+  index: number,
+  window = 2,
+): number {
   if (index - window < 0 || index + window > bars.length) {
     return 0;
   }
@@ -435,10 +436,7 @@ export function detectDropRanges(
     });
   }
 
-  return extendDropRanges(
-    bars,
-    mergeNearbyRanges(ranges, 1.6),
-  );
+  return extendDropRanges(bars, mergeNearbyRanges(ranges, 1.6));
 }
 
 export function detectBassDips(input: {
@@ -459,13 +457,13 @@ export function detectBassDips(input: {
   if (active.length < 8) {
     return dips;
   }
+  const beatIndexAt = (timeSeconds: number, fallback: number): number => {
+    const found = input.beats.findIndex((beat) => beat >= timeSeconds);
+    return found < 0 ? fallback : found;
+  };
   const dropRanges = input.dropRanges.map((range) => ({
-    startBeat: input.beats.findIndex(
-      (beat) => beat >= range.startSeconds - 0.02,
-    ),
-    endBeat: input.beats.findIndex(
-      (beat) => beat >= range.endSeconds - 0.02,
-    ),
+    startBeat: beatIndexAt(range.startSeconds - 0.02, input.beats.length),
+    endBeat: beatIndexAt(range.endSeconds - 0.02, input.beats.length),
   }));
 
   const inDrop = (beatIndex: number): boolean =>
@@ -498,10 +496,18 @@ export function detectBassDips(input: {
       index = end;
       continue;
     }
-    const future = median(input.beatLow.slice(end, Math.min(end + 3, input.beats.length)));
+    const future = median(
+      input.beatLow.slice(end, Math.min(end + 3, input.beats.length)),
+    );
     const duration =
       (input.beats[end] ?? beatTime) - (input.beats[index] ?? beatTime);
     if (duration < 0.08) {
+      continue;
+    }
+    // Tech-house grooves punch bass out for one or two beats; a real in-drop
+    // cut stays down for about a bar before the hit returns.
+    if (inDrop(index) && duration < input.beatPeriod * 3.5) {
+      index = Math.max(end, index);
       continue;
     }
     if (inDrop(index) && future >= previous * 0.72) {
@@ -633,15 +639,10 @@ export function detectBuildupRanges(
 
     const tensionBreak = findTensionBreakBar(bars, dropBarIndex, lowRef);
     const previousEndSeconds =
-      dropIndex === 0
-        ? 0
-        : (drops[dropIndex - 1]?.endSeconds ?? 0);
-    const searchLow = Math.max(
-      previousDropEndBar + 2,
-      dropBarIndex - 12,
-      1,
-    );
-    const searchHigh = tensionBreak < dropBarIndex ? tensionBreak : dropBarIndex;
+      dropIndex === 0 ? 0 : (drops[dropIndex - 1]?.endSeconds ?? 0);
+    const searchLow = Math.max(previousDropEndBar + 2, dropBarIndex - 12, 1);
+    const searchHigh =
+      tensionBreak < dropBarIndex ? tensionBreak : dropBarIndex;
 
     let bestIndex = Math.max(searchLow, dropBarIndex - 8);
     let found = false;
@@ -667,11 +668,7 @@ export function detectBuildupRanges(
           slice.reduce((sum, bar) => sum + bar.slope, 0) / slice.length;
         const meanHigh =
           slice.reduce((sum, bar) => sum + bar.high, 0) / slice.length;
-        if (
-          meanSlope > 0.022 &&
-          meanHigh > 0.2 &&
-          dropBarIndex - index >= 8
-        ) {
+        if (meanSlope > 0.022 && meanHigh > 0.2 && dropBarIndex - index >= 8) {
           bestIndex = index;
           found = true;
           break;

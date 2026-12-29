@@ -10,7 +10,7 @@ function analysisStub(
   overrides: Partial<AudioAnalysis> = {},
 ): AudioAnalysis {
   return {
-    version: 4,
+    version: 5,
     musicGenre: "edm",
     analyzedAt: "2026-01-01T00:00:00.000Z",
     durationSeconds: 8,

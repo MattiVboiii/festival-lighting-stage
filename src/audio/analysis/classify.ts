@@ -100,8 +100,8 @@ export function classifySounds(features: FrameFeatures): SoundEvent[] {
   const events: SoundEvent[] = [];
   const lowPeaks = pickPeaks(features.lowFlux, features.times, 1.7, 0.16);
   const fluxPeaks = pickPeaks(features.spectralFlux, features.times, 1.55, 0.06);
-  const midPeaks = pickPeaks(features.midFlux, features.times, 1.5, 0.08);
-  const highPeaks = pickPeaks(features.highFlux, features.times, 1.45, 0.05);
+  const midPeaks = pickPeaks(features.midFlux, features.times, 1.85, 0.18);
+  const highPeaks = pickPeaks(features.highFlux, features.times, 1.72, 0.11);
 
   for (const peak of lowPeaks) {
     const index = nearestIndex(features.times, peak.timeSeconds);
@@ -119,7 +119,11 @@ export function classifySounds(features: FrameFeatures): SoundEvent[] {
     const mid = features.midFrequencyEnergy[index] ?? 0;
     const high = features.highFrequencyEnergy[index] ?? 0;
     const low = features.lowFrequencyEnergy[index] ?? 0;
-    if (mid + high > low * 0.55) {
+    if (
+      mid > low * 0.82 &&
+      mid + high * 0.35 > low * 0.7 &&
+      peak.strength >= 0.34
+    ) {
       events.push(
         event(peak.timeSeconds, 0.1, "snare", 0.4 + peak.strength * 0.35),
       );
@@ -139,6 +143,9 @@ export function classifySounds(features: FrameFeatures): SoundEvent[] {
   }
 
   for (const peak of highPeaks) {
+    if (peak.strength < 0.42) {
+      continue;
+    }
     events.push(
       event(peak.timeSeconds, 0.06, "hihat", 0.38 + peak.strength * 0.4),
     );

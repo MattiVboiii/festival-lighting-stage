@@ -201,6 +201,24 @@ export function detectMusicGenre(input: {
     return "edm";
   }
 
+  const lowContrast =
+    percentile(
+      input.bars.map((bar) => bar.low),
+      0.9,
+    ) -
+    percentile(
+      input.bars.map((bar) => bar.low),
+      0.25,
+    );
+  if (
+    dropCount >= 2 &&
+    lowContrast > 0.38 &&
+    bpm >= 118 &&
+    bpm <= 132
+  ) {
+    return "edm";
+  }
+
   if (
     technoFlat >= 0.5 &&
     bpm >= 118 &&

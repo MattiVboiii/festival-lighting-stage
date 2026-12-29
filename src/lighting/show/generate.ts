@@ -1,6 +1,4 @@
 import { detectBassDips } from "@/audio/analysis/bars";
-import { inferShowGenre, paletteForGenre } from "@/lighting/show/genre";
-import { allowStrobes } from "@/lighting/show/genreSequences";
 import type { AudioAnalysis, SongSection } from "@/audio/types";
 import { createId, nowIso } from "@/core/ids";
 import { rgb } from "@/core/math";
@@ -14,6 +12,8 @@ import {
   sectionFeelForKind,
 } from "@/lighting/show/beatSync";
 import { groupIds, ids, makeEffect } from "@/lighting/show/factory";
+import { inferShowGenre, paletteForGenre } from "@/lighting/show/genre";
+import { allowStrobes } from "@/lighting/show/genreSequences";
 import { programSectionLooks } from "@/lighting/show/looks";
 import { createSeededRng } from "@/lighting/show/rng";
 import {
@@ -105,7 +105,8 @@ function eventEffects(
   settings: ShowGenerationSettings,
 ): LightingEffect[] {
   const effects: LightingEffect[] = [];
-  const beams = ids(assignments, ["rear-beams", "lasers"]);
+  const beams = ids(assignments, ["rear-beams"]);
+  const lasers = ids(assignments, ["lasers"]);
   const spots = ids(assignments, ["front-moving-heads"]);
   const washes = ids(assignments, ["wash"]);
   const strobes = ids(assignments, ["strobes"]);
@@ -140,8 +141,8 @@ function eventEffects(
   );
   const dropRanges = dropRangesFromSections(analysis);
   const musicEndSeconds =
-    analysis.sections.find((section) => section.kind === "outro")?.startSeconds ??
-    analysis.durationSeconds;
+    analysis.sections.find((section) => section.kind === "outro")
+      ?.startSeconds ?? analysis.durationSeconds;
   const bassDips = detectBassDips({
     beats: beatTimes,
     beatLow,
@@ -162,6 +163,17 @@ function eventEffects(
     );
     const dropHit = section?.kind === "drop" || section?.kind === "fake-drop";
     const buildupHit = section?.kind === "build-up";
+    const buildupProgress =
+      buildupHit && section
+        ? Math.min(
+            1,
+            Math.max(
+              0,
+              (kick.timeSeconds - section.startSeconds) /
+                Math.max(0.05, section.endSeconds - section.startSeconds),
+            ),
+          )
+        : 0;
     const vocalHit =
       section?.kind === "verse" ||
       section?.kind === "melodic" ||
@@ -214,7 +226,7 @@ function eventEffects(
           (dropHit
             ? 0.82
             : buildupHit
-              ? 0.64
+              ? 0.38 + buildupProgress * 0.36
               : quiet
                 ? 0.38
                 : vocalHit
@@ -229,23 +241,24 @@ function eventEffects(
     if (effect) {
       effects.push(effect);
     }
-    if (dropHit && kick.confidence > 0.45) {
-      const blinder = makeEffect(
+    if (dropHit && kickIndex % 4 === 0 && lasers.length > 0) {
+      const laserPulse = makeEffect(
         rng,
-        "blinder-hit",
+        "pulse",
         kickTime,
-        0.12,
-        blinders,
-        groupIds(assignments, ["blinders"]),
+        0.14,
+        lasers,
+        groupIds(assignments, ["lasers"]),
         settings,
         {
-          intensity: 0.42 + kick.confidence * 0.28,
+          intensity: 0.7 + kick.confidence * 0.2,
+          color: accentColor,
           fadeInSeconds: 0.01,
-          fadeOutSeconds: 0.08,
+          fadeOutSeconds: 0.1,
         },
       );
-      if (blinder) {
-        effects.push(blinder);
+      if (laserPulse) {
+        effects.push(laserPulse);
       }
     }
   });
@@ -256,22 +269,23 @@ function eventEffects(
         snare.timeSeconds >= entry.startSeconds &&
         snare.timeSeconds < entry.endSeconds,
     );
-    if (showGenre === "hiphop") {
-      const beatIdx = analysis.beats.findIndex(
-        (beat) => Math.abs(beat.timeSeconds - snare.timeSeconds) < 0.06,
-      );
-      const phase = beatIdx >= 0 ? beatIdx % 4 : -1;
-      if (phase !== 1 && phase !== 3) {
-        return;
-      }
-      if (section?.kind === "intro" || section?.kind === "outro") {
-        return;
-      }
-    } else if (
+    const beatIdx = analysis.beats.findIndex(
+      (beat) => Math.abs(beat.timeSeconds - snare.timeSeconds) < 0.06,
+    );
+    const phase = beatIdx >= 0 ? beatIdx % 4 : -1;
+    if (phase !== 1 && phase !== 3) {
+      return;
+    }
+    if (section?.kind === "intro" || section?.kind === "outro") {
+      return;
+    }
+    if (
+      showGenre !== "hiphop" &&
       section?.kind !== "drop" &&
       section?.kind !== "build-up" &&
       section?.kind !== "groove" &&
-      section?.kind !== "verse"
+      section?.kind !== "verse" &&
+      section?.kind !== "break"
     ) {
       return;
     }
@@ -298,6 +312,7 @@ function eventEffects(
       settings,
       {
         intensity: 0.42,
+        color: accentColor,
         fadeInSeconds: 0.01,
         fadeOutSeconds: 0.08,
       },
@@ -314,7 +329,7 @@ function eventEffects(
       "blackout",
       dip.startSeconds,
       Math.min(0.14, dipDuration * 0.55),
-      [...beams, ...spots, ...bars, ...blinders, ...strobes],
+      [...beams, ...spots, ...bars, ...blinders, ...strobes, ...lasers],
       [],
       settings,
       { intensity: 1, fadeInSeconds: 0.01, fadeOutSeconds: 0.01 },
@@ -329,7 +344,12 @@ function eventEffects(
         : [...beams, ...blinders],
       groupIds(assignments, ["blinders", "rear-beams"]),
       settings,
-      { intensity: 1, fadeInSeconds: 0.01, fadeOutSeconds: 0.08 },
+      {
+        intensity: 1,
+        color: kickColor,
+        fadeInSeconds: 0.01,
+        fadeOutSeconds: 0.08,
+      },
     );
     if (blackout) {
       effects.push(blackout);
@@ -352,6 +372,14 @@ function eventEffects(
           beat.index % 4 === 0,
       );
       hits.forEach((beat) => {
+        const progress = Math.min(
+          1,
+          Math.max(
+            0,
+            (beat.timeSeconds - section.startSeconds) /
+              Math.max(0.05, section.endSeconds - section.startSeconds),
+          ),
+        );
         const blinder = makeEffect(
           rng,
           "blinder-hit",
@@ -361,7 +389,8 @@ function eventEffects(
           groupIds(assignments, ["blinders"]),
           settings,
           {
-            intensity: 0.72,
+            intensity: 0.48 + progress * 0.4,
+            color: palette[2] ?? rgb(0.96, 0.96, 1),
             fadeInSeconds: 0.01,
           },
         );
@@ -391,39 +420,18 @@ function eventEffects(
           settings,
           {
             intensity: 0.9,
+            color: palette[2] ?? rgb(0.96, 0.96, 1),
             fadeInSeconds: 0.01,
           },
         );
-        const strobe = allowStrobes(showGenre, section.kind)
-          ? makeEffect(
-              rng,
-              "strobe-burst",
-              beat.timeSeconds,
-              0.18,
-              strobes,
-              groupIds(assignments, ["strobes"]),
-              settings,
-              {
-                intensity: 0.8,
-                speed: 1.4,
-              },
-            )
-          : null;
         if (blinder) {
           effects.push(blinder);
-        }
-        const beatsFromDropStart = beat.timeSeconds - section.startSeconds;
-        if (
-          strobe &&
-          beatsFromDropStart < beatPeriod * (showGenre === "edm" ? 2.2 : 1.5)
-        ) {
-          effects.push(strobe);
         }
       });
     });
 
   hats.forEach((hat, index) => {
-    if (index % 2 === 1) {
+    if (index % 4 !== 0) {
       return;
     }
     const section = analysis.sections.find(
@@ -431,10 +439,15 @@ function eventEffects(
         hat.timeSeconds >= entry.startSeconds &&
         hat.timeSeconds < entry.endSeconds,
     );
-    const quietHat =
+    if (
       section?.kind === "intro" ||
       section?.kind === "outro" ||
-      section?.kind === "break";
+      section?.kind === "break" ||
+      section?.kind === "verse" ||
+      section?.kind === "melodic"
+    ) {
+      return;
+    }
     const effect = makeEffect(
       rng,
       "pulse",
@@ -444,7 +457,7 @@ function eventEffects(
       groupIds(assignments, ["led-bars"]),
       settings,
       {
-        intensity: (quietHat ? 0.18 : 0.28) + hat.confidence * 0.3,
+        intensity: 0.28 + hat.confidence * 0.3,
         color: palette[2] ?? rgb(0.85, 0.95, 1),
         fadeInSeconds: 0.01,
         fadeOutSeconds: 0.06,
@@ -495,6 +508,57 @@ function eventEffects(
     }
     if (barCue) {
       effects.push(barCue);
+    }
+  });
+
+  const strobeFixtureIds = [...beams, ...spots, ...washes, ...strobes];
+  const strobeGroupIds = groupIds(assignments, [
+    "rear-beams",
+    "front-moving-heads",
+    "wash",
+    "strobes",
+  ]);
+  analysis.beats.forEach((beat) => {
+    const section = analysis.sections.find(
+      (entry) =>
+        beat.timeSeconds >= entry.startSeconds &&
+        beat.timeSeconds < entry.endSeconds,
+    );
+    if (!section || !allowStrobes(showGenre, section.kind)) {
+      return;
+    }
+    const duration = Math.max(0.05, section.endSeconds - section.startSeconds);
+    const progress = Math.min(
+      1,
+      Math.max(0, (beat.timeSeconds - section.startSeconds) / duration),
+    );
+    if (
+      section.kind === "build-up" &&
+      (progress < 0.5 || beat.timeSeconds >= section.endSeconds - 0.28)
+    ) {
+      return;
+    }
+    const hiphopAccent = beat.index % 4 === 1 || beat.index % 4 === 3;
+    if (showGenre === "hiphop" && !hiphopAccent) {
+      return;
+    }
+    const strobe = makeEffect(
+      rng,
+      "strobe-burst",
+      beat.timeSeconds,
+      Math.max(0.16, beatPeriod * (section.kind === "build-up" ? 0.42 : 0.48)),
+      strobeFixtureIds,
+      strobeGroupIds,
+      settings,
+      {
+        intensity: 1,
+        speed: 1.4,
+        fadeInSeconds: 0.008,
+        fadeOutSeconds: 0.02,
+      },
+    );
+    if (strobe) {
+      effects.push(strobe);
     }
   });
 

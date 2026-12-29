@@ -147,6 +147,11 @@ describe("local audio analysis", () => {
     ).toEqual([]);
     expect(analysis.sections[0]?.kind).toBe("intro");
     expect(analysis.sections.at(-1)?.kind).toBe("outro");
+    expect(analysis.musicGenre).toBe("edm");
+    const snares = analysis.soundEvents.filter(
+      (event) => event.soundClass === "snare",
+    );
+    expect(snares.length).toBeLessThan(analysis.beats.length);
     expect(analysis.bpm).toBeGreaterThan(118);
     expect(analysis.bpm).toBeLessThan(140);
     const drop = analysis.sections.find((section) => section.kind === "drop");

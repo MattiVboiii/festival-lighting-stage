@@ -10,6 +10,7 @@ import { generateProjectShow } from "@/core/project/showMutations";
 import { assignShowFixtureGroups } from "@/lighting/show/assignGroups";
 import { evaluateShowAtTime } from "@/lighting/show/evaluate";
 import { generateLightingShow } from "@/lighting/show/generate";
+import { lookFromPhase } from "@/lighting/show/positions";
 import { DEFAULT_SHOW_SETTINGS } from "@/lighting/show/types";
 import { describe, expect, it } from "vitest";
 
@@ -383,9 +384,11 @@ describe("lightshow generation", () => {
     };
     const swapped = dropBeats.some((beat, index) => {
       const nextBeat = dropBeats[index + 1];
-      return (
-        nextBeat !== undefined && onAt(beat + 0.02) !== onAt(nextBeat + 0.02)
-      );
+      if (nextBeat === undefined) {
+        return false;
+      }
+      const gap = nextBeat - beat;
+      return onAt(beat + gap * 0.7) !== onAt(nextBeat + gap * 0.7);
     });
     expect(swapped).toBe(true);
 
@@ -542,6 +545,36 @@ describe("lightshow generation", () => {
       .map((fixture) => fixture.id)
       .join(",");
     expect(buildupTravel > 0.6 || buildupOnA !== buildupOnB).toBe(true);
+
+    const buildupLooks = show.effects.filter(
+      (effect) =>
+        effect.type === "position" &&
+        effect.startSeconds >= buildup.startSeconds &&
+        effect.startSeconds < buildup.endSeconds &&
+        effect.fixtureIds.includes(beam.id),
+    );
+    expect(buildupLooks.length).toBeGreaterThan(1);
+    expect(
+      new Set(buildupLooks.map((effect) => lookFromPhase(effect.phase))).size,
+    ).toBeGreaterThan(1);
+    const buildupMovesByTime = [...buildupMoves].sort(
+      (left, right) => left.startSeconds - right.startSeconds,
+    );
+    const earlyMove = buildupMovesByTime[0];
+    const lateMove = buildupMovesByTime.at(-1);
+    expect(earlyMove).toBeDefined();
+    expect(lateMove).toBeDefined();
+    if (earlyMove && lateMove) {
+      expect(lateMove.speed).toBeGreaterThan(earlyMove.speed);
+    }
+    expect(
+      show.effects.some(
+        (effect) =>
+          effect.type === "blackout" &&
+          effect.startSeconds >= buildup.endSeconds - 0.3 &&
+          effect.startSeconds < buildup.endSeconds,
+      ),
+    ).toBe(true);
   });
 
   it("evaluates fixture states from the timeline and recovers after seeking", () => {
@@ -796,5 +829,130 @@ describe("lightshow generation", () => {
     }
     expect(litCount(vocalAt, "moving-head-spot")).toBeGreaterThan(0);
     expect(litCount(vocalAt, "laser")).toBe(0);
+  });
+
+  it("keeps drop blinders sparse and off the lasers", () => {
+    const project = createLightingProject("Drop Hits");
+    const analysis = analyzePcm({
+      samples: createFestivalFormTrack(),
+      sampleRate: TEST_SAMPLE_RATE,
+    });
+    const show = generateLightingShow({
+      analysis,
+      fixtures: project.fixtures,
+      groups: project.groups,
+      settings: { ...DEFAULT_SHOW_SETTINGS, seed: 21 },
+    });
+    const drop = analysis.sections.find((section) => section.kind === "drop");
+    expect(drop).toBeDefined();
+    if (!drop) {
+      return;
+    }
+    const dropKicks = (show.kickTimes ?? []).filter(
+      (time) => time >= drop.startSeconds && time < drop.endSeconds,
+    );
+    const dropBlinders = show.effects.filter(
+      (effect) =>
+        effect.type === "blinder-hit" &&
+        effect.startSeconds >= drop.startSeconds &&
+        effect.startSeconds < drop.endSeconds,
+    );
+    const laserIds = new Set(
+      project.fixtures
+        .filter((fixture) => fixture.type === "laser")
+        .map((fixture) => fixture.id),
+    );
+    expect(dropKicks.length).toBeGreaterThan(4);
+    expect(dropBlinders.length).toBeLessThan(dropKicks.length / 2);
+    expect(
+      dropBlinders.every((effect) =>
+        effect.fixtureIds.every((id) => !laserIds.has(id)),
+      ),
+    ).toBe(true);
+  });
+
+  it("strobes moving heads and washes on drops and leaves intros still", () => {
+    const project = createLightingProject("Mover Strobes");
+    const analysis = analyzePcm({
+      samples: createFestivalFormTrack(),
+      sampleRate: TEST_SAMPLE_RATE,
+    });
+    const show = generateLightingShow({
+      analysis,
+      fixtures: project.fixtures,
+      groups: project.groups,
+      settings: { ...DEFAULT_SHOW_SETTINGS, seed: 21 },
+    });
+    const intro = analysis.sections.find((section) => section.kind === "intro");
+    const drop = analysis.sections.find((section) => section.kind === "drop");
+    const beam = project.fixtures.find(
+      (fixture) => fixture.type === "moving-head-beam",
+    );
+    const wash = project.fixtures.find(
+      (fixture) => fixture.type === "moving-head-wash",
+    );
+    expect(intro).toBeDefined();
+    expect(drop).toBeDefined();
+    expect(beam).toBeDefined();
+    expect(wash).toBeDefined();
+    if (!intro || !drop || !beam || !wash) {
+      return;
+    }
+
+    const laserIds = new Set(
+      project.fixtures
+        .filter((fixture) => fixture.type === "laser")
+        .map((fixture) => fixture.id),
+    );
+    const introStrobes = show.effects.filter(
+      (effect) =>
+        effect.type === "strobe-burst" &&
+        effect.startSeconds >= intro.startSeconds &&
+        effect.startSeconds < intro.endSeconds,
+    );
+    const dropStrobes = show.effects.filter(
+      (effect) =>
+        effect.type === "strobe-burst" &&
+        effect.startSeconds >= drop.startSeconds &&
+        effect.startSeconds < drop.endSeconds,
+    );
+    expect(introStrobes).toHaveLength(0);
+    expect(dropStrobes.length).toBeGreaterThan(4);
+    expect(
+      dropStrobes.every(
+        (effect) =>
+          effect.fixtureIds.includes(beam.id) &&
+          effect.fixtureIds.includes(wash.id) &&
+          effect.fixtureIds.every((id) => !laserIds.has(id)),
+      ),
+    ).toBe(true);
+
+    const burst = dropStrobes.find((effect) =>
+      effect.fixtureIds.includes(beam.id),
+    );
+    expect(burst).toBeDefined();
+    if (!burst) {
+      return;
+    }
+    const bpm = show.bpm && show.bpm > 0 ? show.bpm : analysis.bpm;
+    const sixteenth = (bpm > 0 ? 60 / bpm : 0.5) / 4;
+    const openAt = burst.startSeconds + 0.012;
+    const closedAt = burst.startSeconds + sixteenth + 0.012;
+    expect(closedAt).toBeLessThan(burst.startSeconds + burst.durationSeconds);
+    const openState = evaluateShowAtTime(show, project.fixtures, openAt)[
+      beam.id
+    ];
+    const closedState = evaluateShowAtTime(show, project.fixtures, closedAt)[
+      beam.id
+    ];
+    expect(openState?.dimmer ?? 0).toBeGreaterThan(0.35);
+    expect(closedState?.dimmer ?? 1).toBeLessThan(0.05);
+    expect(openState?.strobe ?? 0).toBeGreaterThan(0.4);
+
+    const muted = evaluateShowAtTime(show, project.fixtures, closedAt, {
+      ...show.settings,
+      strobeAmount: 0,
+    })[beam.id];
+    expect(muted?.dimmer ?? 0).toBeGreaterThan(0.2);
   });
 });

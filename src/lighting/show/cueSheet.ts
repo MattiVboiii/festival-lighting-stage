@@ -152,7 +152,7 @@ function actionForFixture(
     case "random":
       return "Hold center";
     case "strobe-burst":
-      return "White strobe burst";
+      return "Strobe burst";
     case "pulse":
       return "Intensity pulse";
     case "impact":

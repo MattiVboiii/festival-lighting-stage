@@ -1,5 +1,5 @@
 import { rgb } from "@/core/math";
-import { cueForPhrase } from "@/lighting/show/choreography";
+import { cueForBuildup, cueForPhrase } from "@/lighting/show/choreography";
 import type { PhraseFeel } from "@/lighting/show/phraseFeel";
 import { describe, expect, it } from "vitest";
 
@@ -92,6 +92,20 @@ describe("phrase choreography", () => {
     expect(groove.cast.beams).toBe(true);
   });
 
+  it("keeps front spots on during a breakdown", () => {
+    const breakdown = cueForPhrase({
+      kind: "break",
+      feel: feel({ energy: 0.28, vocal: 0.08, low: 0.12 }),
+      palette: PALETTE,
+      seed: 5,
+      phraseIndex: 0,
+      sectionStart: 16,
+      progress: 0.4,
+    });
+    expect(breakdown.cast.spots).toBe(true);
+    expect(breakdown.cast.lasers).toBe(false);
+  });
+
   it("keeps quiet scenes sparse and opens the rig on the drop", () => {
     const intro = cueForPhrase({
       kind: "intro",
@@ -130,7 +144,7 @@ describe("phrase choreography", () => {
 
   it("avoids repeating the previous beam move", () => {
     const first = cueForPhrase({
-      kind: "drop",
+      kind: "groove",
       feel: feel({ energy: 0.9, density: 0.9 }),
       palette: PALETTE,
       seed: 3,
@@ -139,7 +153,7 @@ describe("phrase choreography", () => {
       progress: 0.1,
     });
     const second = cueForPhrase({
-      kind: "drop",
+      kind: "groove",
       feel: feel({ energy: 0.9, density: 0.9 }),
       palette: PALETTE,
       seed: 3,
@@ -150,5 +164,78 @@ describe("phrase choreography", () => {
     });
 
     expect(second.beamAction).not.toBe(first.beamAction);
+  });
+
+  it("holds drop movers on alternating flashes instead of sweeping", () => {
+    const drop = cueForPhrase({
+      kind: "drop",
+      feel: feel({ energy: 0.9, low: 0.85, kickRate: 0.9, density: 0.88 }),
+      palette: PALETTE,
+      seed: 7,
+      phraseIndex: 0,
+      sectionStart: 24,
+      progress: 0.4,
+    });
+    expect(drop.beamAction).toBe("alternating");
+    expect(drop.spotAction).toBe("hold");
+    expect(drop.washAction).toBe("hold");
+    expect(drop.laserAction).toBe("hold");
+  });
+
+  it("runs a dedicated build-up sequence that opens sparse and peaks into the drop", () => {
+    const early = cueForBuildup({
+      feel: feel({ energy: 0.42, hatRate: 0.2 }),
+      palette: PALETTE,
+      seed: 9,
+      phraseIndex: 0,
+      sectionStart: 16,
+      progress: 0.08,
+    });
+    const late = cueForBuildup({
+      feel: feel({ energy: 0.78, hatRate: 0.55, kickRate: 0.8 }),
+      palette: PALETTE,
+      seed: 9,
+      phraseIndex: 3,
+      sectionStart: 16,
+      progress: 0.92,
+      previousBeamMove: early.beamAction,
+    });
+    const groove = cueForPhrase({
+      kind: "groove",
+      feel: feel({ energy: 0.7, kickRate: 0.8, density: 0.7 }),
+      palette: PALETTE,
+      seed: 9,
+      phraseIndex: 1,
+      sectionStart: 8,
+      progress: 0.4,
+    });
+
+    expect(early.scene).toBe("build");
+    expect(late.scene).toBe("build");
+    expect(early.cast.spots).toBe(false);
+    expect(late.cast.spots).toBe(true);
+    expect(
+      cueForBuildup({
+        feel: feel({ energy: 0.42, vocal: 0.7 }),
+        palette: PALETTE,
+        seed: 9,
+        phraseIndex: 0,
+        sectionStart: 16,
+        progress: 0.08,
+      }).cast.spots,
+    ).toBe(true);
+    expect(early.cast.lasers).toBe(false);
+    expect(late.cast.lasers).toBe(false);
+    expect(early.beamLook).toBe("aerial");
+    expect(late.beamLook).not.toBe(early.beamLook);
+    expect(late.intensity).toBeGreaterThan(early.intensity);
+    expect(late.moveBeats).toBeLessThan(early.moveBeats);
+    expect(late.barBeats).toBeLessThan(early.barBeats);
+    expect(late.amplitude).toBeGreaterThan(early.amplitude);
+    expect(
+      `${early.beamLook}:${early.spotLook}:${early.barPattern}:${early.moveBeats}`,
+    ).not.toBe(
+      `${groove.beamLook}:${groove.spotLook}:${groove.barPattern}:${groove.moveBeats}`,
+    );
   });
 });

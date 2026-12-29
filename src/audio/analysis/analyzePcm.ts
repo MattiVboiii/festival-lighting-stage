@@ -278,12 +278,12 @@ export function analyzePcm(input: AnalyzePcmInput): AudioAnalysis {
     rawDropRanges,
     buildupRanges,
   );
-  let dropRanges = dropsAlignedToBuildups(
-    buildupRanges,
-    dropCandidates.length > 0 ? dropCandidates : rawDropRanges,
-  );
+  let dropRanges =
+    dropCandidates.length > 0
+      ? dropCandidates
+      : dropsAlignedToBuildups(buildupRanges, rawDropRanges);
   if (dropRanges.length === 0) {
-    dropRanges = dropCandidates.length > 0 ? dropCandidates : rawDropRanges;
+    dropRanges = rawDropRanges;
   }
   const silenceStart = trailingSilenceStart(bars, durationSeconds);
   const vocalRegions = suppressVocalsInDrops(

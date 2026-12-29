@@ -49,4 +49,36 @@ describe("detectMusicGenre", () => {
     });
     expect(genre).toBe("hiphop");
   });
+
+  it("classifies a 127 BPM house track with drop and break contrast as EDM", () => {
+    const bars = Array.from({ length: 48 }, (_, index) => {
+      const peak = index < 12 || (index >= 20 && index < 32) || index >= 38;
+      return bar(index, {
+        rms: peak ? 0.82 : 0.28,
+        rmsDb: peak ? -7.2 : -12.4,
+        low: peak ? 0.9 : 0.2,
+        high: peak ? 0.7 : 0.18,
+        onset: peak ? 1.6 : 0.5,
+      });
+    });
+    const beatTimes = Array.from({ length: 96 }, (_, index) => index * 0.472);
+    const genre = detectMusicGenre({
+      bpm: 127,
+      bars,
+      soundEvents: [],
+      beatTimes,
+      beatPeriodSeconds: 0.472,
+      dropRanges: [
+        { startSeconds: 0, endSeconds: 24 },
+        { startSeconds: 40, endSeconds: 64 },
+        { startSeconds: 76, endSeconds: 96 },
+      ],
+      buildupRanges: [
+        { startSeconds: 32, endSeconds: 40 },
+        { startSeconds: 68, endSeconds: 76 },
+      ],
+      vocalRegions: [],
+    });
+    expect(genre).toBe("edm");
+  });
 });

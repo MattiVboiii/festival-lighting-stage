@@ -53,8 +53,8 @@ Pitfalls:
 - **Show generation** — `lighting/show/generate.ts` orchestrates phrase looks (`looks.ts` + `choreography.ts`) and transient events (kicks, snares, dips, drop hits).
 - **Phasers** — `lighting/show/phaser.ts`: spread modes (`wings2`, odd-even, left-right, forward-back), transitions (sine, linear, snap, PWM), beat-width steps; applied in `evaluate.ts`.
 - **Palettes** — `genre.ts`: one primary + one accent + white + amber per genre; phrase color changes on 16-bar boundaries, not every beat.
-- **Genre sequences** — `genreSequences.ts` adjusts casts (lasers/strobes off on intro, verse, break, outro), EDM build blackouts, hardstyle fake-drop restraint, hip-hop snare-backbeat accents.
-- **Rules** — no continuous strobes with full lasers; strobes/lasers gated by section and genre; hip-hop uses beats 2 and 4 for accents, not every kick.
+- **Genre sequences** — `genreSequences.ts` adjusts casts (lasers/strobes off on intro, verse, break, outro), EDM build blackouts, hardstyle fake-drop restraint, hip-hop snare-backbeat accents. Build-ups use `cueForBuildup` in `choreography.ts`: one-bar phrases that open sparse and aerial, then add spots, chase faster, and brighten toward white before the drop. Late build-ups and drops strobe moving heads, washes, and dedicated strobes with short `strobe-burst` hits.
+- **Rules** — no continuous strobes with full lasers; strobes/lasers gated by section and genre; hip-hop uses beats 2 and 4 for accents, not every kick. Moving heads and washes shutter on those strobe bursts instead of sweeping through drops.
 
 ## Commands
 

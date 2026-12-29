@@ -1,12 +1,12 @@
 import { clamp, clamp01, type Rgb } from "@/core/math";
 import { lastBeatIndex } from "@/lighting/show/beatSync";
+import { applyMusicalPerformance } from "@/lighting/show/musicalFeel";
 import {
   beatPhaserLevel,
   spreadPhase,
   type PhaserSpread,
   type PhaserTransition,
 } from "@/lighting/show/phaser";
-import { applyMusicalPerformance } from "@/lighting/show/musicalFeel";
 import {
   aimForPositionLook,
   lookFromPhase,
@@ -196,27 +196,31 @@ function applyEffect(
       holdLook("center");
       return next;
     case "strobe-burst": {
-      const subdivision = (bpm / 60) * 4;
-      const gate =
+      const amount = clamp01(settings.strobeAmount);
+      if (amount < 0.02) {
+        return next;
+      }
+      const sixteenth = beatPeriod / 4;
+      const open =
         beatTimes.length > 0
           ? Math.floor(
-              (timeSeconds - (beatTimes[Math.max(0, beatIndex)] ?? 0)) *
-                subdivision *
-                2,
+              Math.max(0, timeSeconds - beatOrigin) /
+                Math.max(0.001, sixteenth),
             ) %
               2 ===
             0
-            ? 1
-            : 0
-          : Math.sin(t * Math.PI * 2 * 8) > 0
-            ? 1
-            : 0;
-      next.dimmer = Math.max(
-        next.dimmer,
-        intensity * gate * settings.strobeAmount,
-      );
-      next.strobe = Math.max(next.strobe, settings.strobeAmount);
-      next.color = { r: 1, g: 1, b: 1 };
+          : Math.sin(t * Math.PI * 2 * 4) > 0;
+      next.strobe = Math.max(next.strobe, amount);
+      if (!open) {
+        next.dimmer = amount >= 0.55 ? 0 : next.dimmer * (1 - amount);
+        return next;
+      }
+      next.dimmer = Math.max(next.dimmer, intensity * amount);
+      if (fixture.type === "strobe") {
+        next.color = { r: 1, g: 1, b: 1 };
+      } else if (state.color.r + state.color.g + state.color.b < 0.04) {
+        next.color = mixColor(next.color, effect.color, 0.45);
+      }
       return next;
     }
     case "pulse":
@@ -298,7 +302,12 @@ export function evaluateShowAtTime(
     }
   };
   for (const effect of show.effects) {
-    if (effect.type !== "blackout") {
+    if (effect.type !== "blackout" && effect.type !== "strobe-burst") {
+      applyActive(effect);
+    }
+  }
+  for (const effect of show.effects) {
+    if (effect.type === "strobe-burst") {
       applyActive(effect);
     }
   }

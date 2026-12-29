@@ -84,7 +84,7 @@ export function programSectionLooks(
   const phrases = phrasesForSection(
     section,
     beatTimes,
-    phraseBeatCount(showGenre),
+    section.kind === "build-up" ? 4 : phraseBeatCount(showGenre),
   );
   const phaserDefaults = phaserDefaultsForGenre(showGenre);
   let previousBeamMove: PhraseAction | undefined;
@@ -145,10 +145,14 @@ export function programSectionLooks(
       phrase.startSeconds,
       phrase.endSeconds,
     );
+    const phraseAnchor =
+      section.kind === "build-up"
+        ? (phrase.startSeconds + phrase.endSeconds) / 2
+        : phrase.startSeconds;
     const progress =
       duration <= 0
         ? 0
-        : clamp01((phrase.startSeconds - section.startSeconds) / duration);
+        : clamp01((phraseAnchor - section.startSeconds) / duration);
     const rawCue = cueForPhrase({
       kind: section.kind,
       feel,
@@ -159,7 +163,8 @@ export function programSectionLooks(
       progress,
       previousBeamMove,
     });
-    const phraseBars = phraseBeatCount(showGenre);
+    const phraseBars =
+      section.kind === "build-up" ? 4 : phraseBeatCount(showGenre);
     const cue = applyGenreSequenceRules(
       showGenre,
       section.kind,
@@ -288,7 +293,10 @@ export function programSectionLooks(
     }
   });
 
-  if (section.kind === "build-up" && (showGenre === "edm" || showGenre === "hardstyle")) {
+  if (
+    section.kind === "build-up" &&
+    (showGenre === "edm" || showGenre === "hardstyle")
+  ) {
     pushEffect(
       effects,
       makeEffect(

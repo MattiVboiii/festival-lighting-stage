@@ -1,4 +1,4 @@
-export const AUDIO_ANALYSIS_VERSION = 4;
+export const AUDIO_ANALYSIS_VERSION = 5;
 
 export type MusicGenre = "techno" | "edm" | "hardstyle" | "hiphop";
 

@@ -1,5 +1,4 @@
-import type { MusicGenre } from "@/audio/types";
-import type { SongSection } from "@/audio/types";
+import type { MusicGenre, SongSection } from "@/audio/types";
 import type { PhraseCue } from "@/lighting/show/choreography";
 import type { PhaserSpread, PhaserTransition } from "@/lighting/show/phaser";
 
@@ -39,7 +38,7 @@ export function applyGenreSequenceRules(
   const next = { ...cue, cast: { ...cue.cast } };
   const sparseFx =
     NO_FX_SECTIONS.has(sectionKind) ||
-    sectionKind === "build-up" && phraseBars < 8;
+    (sectionKind === "build-up" && phraseBars < 8);
 
   if (sparseFx) {
     next.cast.lasers = false;
@@ -55,12 +54,11 @@ export function applyGenreSequenceRules(
       if (sectionKind === "drop" && phraseBars >= 16) {
         next.cast.lasers = cue.scene === "drop";
       }
-      next.moveBeats = Math.max(next.moveBeats, 8);
+      if (sectionKind !== "build-up") {
+        next.moveBeats = Math.max(next.moveBeats, 8);
+      }
       break;
     case "edm":
-      if (sectionKind === "build-up") {
-        next.barPattern = phraseBars >= 8 ? "chase" : "wash";
-      }
       if (sectionKind === "drop") {
         next.beamSlice = "all";
         next.cast.lasers = true;
@@ -123,8 +121,7 @@ export function allowLasers(
   }
   if (genre === "hardstyle") {
     return (
-      (sectionKind === "drop" || isPeakPhrase) &&
-      sectionKind !== "fake-drop"
+      (sectionKind === "drop" || isPeakPhrase) && sectionKind !== "fake-drop"
     );
   }
   if (genre === "techno") {

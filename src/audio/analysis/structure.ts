@@ -74,8 +74,7 @@ export function breakdownGrooveSplit(
     bar.onset < 1.15 && bar.low < Math.max(lowRef * 0.35, 0.12);
   const grooveLow = Math.max(lowRef * 0.28, 0.18);
   const isGrooveBar = (bar: BarFeatures) =>
-    bar.low >= grooveLow &&
-    (bar.onset >= 1.32 || bar.low >= lowRef * 0.38);
+    bar.low >= grooveLow && (bar.onset >= 1.32 || bar.low >= lowRef * 0.38);
 
   let breakdownStartIndex: number | null = null;
   for (let index = midIndex; index < buIndex - 1; index += 1) {
@@ -89,11 +88,7 @@ export function breakdownGrooveSplit(
   }
 
   let grooveStartIndex: number | null = null;
-  for (
-    let index = breakdownStartIndex + 2;
-    index < buIndex;
-    index += 1
-  ) {
+  for (let index = breakdownStartIndex + 2; index < buIndex; index += 1) {
     const bar = bars[index];
     if (bar && isGrooveBar(bar)) {
       grooveStartIndex = index;
@@ -139,11 +134,15 @@ function barIndexAt(bars: BarFeatures[], timeSeconds: number): number {
     if (!bar) {
       continue;
     }
-    if (timeSeconds >= bar.startSeconds - 0.02 && timeSeconds < bar.endSeconds) {
+    if (
+      timeSeconds >= bar.startSeconds - 0.02 &&
+      timeSeconds < bar.endSeconds
+    ) {
       return index;
     }
   }
-  return bars.findIndex((bar) => bar.startSeconds >= timeSeconds) ?? bars.length - 1;
+  const found = bars.findIndex((bar) => bar.startSeconds >= timeSeconds);
+  return found < 0 ? Math.max(0, bars.length - 1) : found;
 }
 
 export function dropsAlignedToBuildups(
@@ -152,11 +151,17 @@ export function dropsAlignedToBuildups(
 ): TimeRange[] {
   const aligned: TimeRange[] = [];
   for (const buildup of buildups) {
-    const match = drops.find(
+    const matches = drops.filter(
       (drop) =>
         Math.abs(drop.startSeconds - buildup.endSeconds) < 0.85 &&
         drop.startSeconds >= buildup.startSeconds - 0.2,
     );
+    const match = matches.sort(
+      (left, right) =>
+        right.endSeconds -
+        right.startSeconds -
+        (left.endSeconds - left.startSeconds),
+    )[0];
     if (match) {
       aligned.push(match);
     }
@@ -167,10 +172,7 @@ export function dropsAlignedToBuildups(
   return drops
     .slice()
     .sort(
-      (a, b) =>
-        b.endSeconds -
-        b.startSeconds -
-        (a.endSeconds - a.startSeconds),
+      (a, b) => b.endSeconds - b.startSeconds - (a.endSeconds - a.startSeconds),
     )
     .slice(0, 2);
 }
@@ -186,7 +188,18 @@ export function filterMajorDropRanges(
   if (buildupRanges.length > 0) {
     const aligned = dropsAlignedToBuildups(buildupRanges, ranges);
     if (aligned.length > 0) {
-      ranges = aligned;
+      const extras = ranges.filter((range) => {
+        const duration = range.endSeconds - range.startSeconds;
+        if (duration < 12) {
+          return false;
+        }
+        return !aligned.some(
+          (kept) =>
+            range.startSeconds < kept.endSeconds - 0.2 &&
+            kept.startSeconds < range.endSeconds - 0.2,
+        );
+      });
+      ranges = [...aligned, ...extras];
     }
   }
 
@@ -198,23 +211,26 @@ export function filterMajorDropRanges(
     );
     const slice = bars.slice(startIndex, endIndex + 1);
     if (slice.length === 0) {
-      return { range, score: 0, meanCrest: 99 };
+      return { range, score: 0, meanRms: 0, meanCrest: 99 };
     }
-    const meanRmsDb =
-      slice.reduce((sum, bar) => sum + bar.rmsDb, 0) / slice.length;
+    const meanRms = slice.reduce((sum, bar) => sum + bar.rms, 0) / slice.length;
     const meanLow = slice.reduce((sum, bar) => sum + bar.low, 0) / slice.length;
     const meanCrest =
       slice.reduce((sum, bar) => sum + bar.crest, 0) / slice.length;
     const durationBars = slice.length;
     return {
       range,
-      score: meanRmsDb * durationBars * (0.55 + meanLow * 0.45),
+      meanRms,
+      score: meanRms * durationBars * (0.55 + meanLow * 0.45),
       meanCrest,
       durationBars,
     };
   });
 
-  const peakScore = Math.max(...scored.map((entry) => entry.score), 1e-9);
+  const peakMeanRms = Math.max(
+    ...scored.map((entry) => entry.meanRms ?? 0),
+    1e-9,
+  );
   const loudRef = percentile(
     bars.map((bar) => bar.rmsDb),
     0.95,
@@ -226,7 +242,7 @@ export function filterMajorDropRanges(
         (buildup) =>
           Math.abs(buildup.endSeconds - entry.range.startSeconds) < 0.55,
       );
-      if (entry.score < peakScore * (buildupLeadIn ? 0.78 : 0.94)) {
+      if ((entry.meanRms ?? 0) < peakMeanRms * (buildupLeadIn ? 0.72 : 0.84)) {
         return false;
       }
       const slice = bars.slice(
@@ -251,7 +267,11 @@ export function filterMajorDropRanges(
     .sort((a, b) => a.startSeconds - b.startSeconds);
 }
 
-export function isDropLikeBar(bar: BarFeatures, loudRef: number, lowRef: number): boolean {
+export function isDropLikeBar(
+  bar: BarFeatures,
+  loudRef: number,
+  lowRef: number,
+): boolean {
   return (
     bar.rmsDb >= loudRef - 2.8 &&
     bar.low >= lowRef * 0.62 &&
@@ -278,8 +298,7 @@ export function assembleSongSections(input: {
     return [];
   }
 
-  const musicEnd =
-    input.silenceStart ?? input.durationSeconds;
+  const musicEnd = input.silenceStart ?? input.durationSeconds;
   const lowRef = percentile(
     input.bars.map((bar) => bar.low),
     0.9,
@@ -298,7 +317,9 @@ export function assembleSongSections(input: {
   };
 
   drops.forEach((drop, dropIndex) => {
-    const buildup = buildups[dropIndex];
+    const buildup = buildups.find(
+      (range) => Math.abs(range.endSeconds - drop.startSeconds) < 0.85,
+    );
     const buStart = buildup?.startSeconds ?? drop.startSeconds;
 
     if (buStart > cursor + 0.05) {
@@ -327,11 +348,12 @@ export function assembleSongSections(input: {
           }
         } else {
           const midBars = input.bars.filter(
-            (bar) =>
-              bar.startSeconds >= midStart && bar.startSeconds < buStart,
+            (bar) => bar.startSeconds >= midStart && bar.startSeconds < buStart,
           );
           const vocalHeavy = midBars.some((bar) => bar.vocal > 0.28);
-          const driving = midBars.some((bar) => isDropLikeBar(bar, loudRef, lowRef));
+          const driving = midBars.some((bar) =>
+            isDropLikeBar(bar, loudRef, lowRef),
+          );
           if (driving) {
             add("groove", midStart, buStart);
           } else {
@@ -341,10 +363,15 @@ export function assembleSongSections(input: {
       }
     }
 
-  if (buildup) {
+    if (buildup) {
       add("build-up", buStart, drop.startSeconds);
     }
-    add("drop", drop.startSeconds, drop.endSeconds);
+    const barSeconds =
+      (input.bars[1]?.startSeconds ?? 2) - (input.bars[0]?.startSeconds ?? 0) ||
+      2;
+    const mixInGroove =
+      !buildup && drop.startSeconds <= Math.max(2.4, barSeconds * 1.25);
+    add(mixInGroove ? "groove" : "drop", drop.startSeconds, drop.endSeconds);
     cursor = drop.endSeconds;
   });
 
@@ -353,14 +380,22 @@ export function assembleSongSections(input: {
   if (outroEnd - outroStart > 0.5) {
     add("outro", outroStart, outroEnd);
   }
-  if (input.silenceStart !== null && input.durationSeconds - input.silenceStart > 0.2) {
+  if (
+    input.silenceStart !== null &&
+    input.durationSeconds - input.silenceStart > 0.2
+  ) {
     add("outro", input.silenceStart, input.durationSeconds);
   }
 
   const merged = mergeAdjacent(sections);
   if (merged[0]) {
     merged[0].startSeconds = 0;
-    if (merged[0].kind !== "intro" && drops[0] && merged[0].startSeconds < (buildups[0]?.startSeconds ?? drops[0].startSeconds) - 0.1) {
+    if (
+      merged[0].kind !== "intro" &&
+      drops[0] &&
+      merged[0].startSeconds <
+        (buildups[0]?.startSeconds ?? drops[0].startSeconds) - 0.1
+    ) {
       merged[0].kind = "intro";
     }
   }
@@ -402,7 +437,10 @@ export function suppressVocalsInDrops(
   });
 }
 
-function inputBarAt(bars: BarFeatures[], timeSeconds: number): BarFeatures | null {
+function inputBarAt(
+  bars: BarFeatures[],
+  timeSeconds: number,
+): BarFeatures | null {
   const index = barIndexAt(bars, timeSeconds);
   return bars[index] ?? null;
 }

@@ -1,12 +1,9 @@
 import type { SongSectionKind } from "@/audio/types";
 import type { Rgb } from "@/core/math";
-import type {
-  PhaserSpread,
-  PhaserTransition,
-} from "@/lighting/show/phaser";
+import type { PhaserSpread, PhaserTransition } from "@/lighting/show/phaser";
 import type { FixtureType } from "@/lighting/types";
 
-export const SHOW_SCHEMA_VERSION = 10;
+export const SHOW_SCHEMA_VERSION = 13;
 
 export type LightingEffectType =
   | "circle"

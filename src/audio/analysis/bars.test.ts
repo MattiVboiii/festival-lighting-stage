@@ -1,4 +1,5 @@
 import {
+  detectBassDips,
   detectBuildupRanges,
   detectDropRanges,
   extractBarFeatures,
@@ -48,7 +49,9 @@ function barsForSamples(samples: Float32Array) {
 
 describe("bar structure detection", () => {
   it("separates a sustained drop from quieter intro and outro", () => {
-    const { bars, beats, durationSeconds } = barsForSamples(createHardDanceTrack());
+    const { bars, beats, durationSeconds } = barsForSamples(
+      createHardDanceTrack(),
+    );
     const drops = detectDropRanges(bars, { durationSeconds, beats });
     expect(drops.length).toBeGreaterThan(0);
     const main = drops[0];
@@ -72,5 +75,51 @@ describe("bar structure detection", () => {
       expect(buildup.endSeconds).toBeCloseTo(drop.startSeconds, 0.8);
       expect(buildup.endSeconds - buildup.startSeconds).toBeGreaterThan(2.5);
     });
+  });
+
+  it("ignores one-beat bass holes that repeat through a drop groove", () => {
+    const beatPeriod = 0.47;
+    const beats = Array.from({ length: 32 }, (_, index) => index * beatPeriod);
+    const beatLow = beats.map((_, index) => (index % 4 === 3 ? 0.01 : 0.55));
+    const dips = detectBassDips({
+      beats,
+      beatLow,
+      beatPeriod,
+      musicEndSeconds: 20,
+      dropRanges: [{ startSeconds: 0, endSeconds: 16 }],
+    });
+    expect(dips.filter((dip) => dip.kind === "in-drop-cut")).toHaveLength(0);
+  });
+
+  it("ignores two-beat tech-house bass holes inside a drop", () => {
+    const beatPeriod = 0.47;
+    const beats = Array.from({ length: 32 }, (_, index) => index * beatPeriod);
+    const beatLow = beats.map((_, index) =>
+      index % 8 === 6 || index % 8 === 7 ? 0.01 : 0.55,
+    );
+    const dips = detectBassDips({
+      beats,
+      beatLow,
+      beatPeriod,
+      musicEndSeconds: 20,
+      dropRanges: [{ startSeconds: 0, endSeconds: 16 }],
+    });
+    expect(dips.filter((dip) => dip.kind === "in-drop-cut")).toHaveLength(0);
+  });
+
+  it("keeps a bar-long in-drop bass cut", () => {
+    const beatPeriod = 0.47;
+    const beats = Array.from({ length: 32 }, (_, index) => index * beatPeriod);
+    const beatLow = beats.map((_, index) =>
+      index >= 12 && index < 16 ? 0.01 : 0.55,
+    );
+    const dips = detectBassDips({
+      beats,
+      beatLow,
+      beatPeriod,
+      musicEndSeconds: 20,
+      dropRanges: [{ startSeconds: 0, endSeconds: 16 }],
+    });
+    expect(dips.some((dip) => dip.kind === "in-drop-cut")).toBe(true);
   });
 });

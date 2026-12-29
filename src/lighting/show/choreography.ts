@@ -59,7 +59,6 @@ export interface PhraseCue {
   colors: { color: Rgb; secondary: Rgb; wash: Rgb; accent: Rgb };
 }
 
-const DROP_RHYTHM: PhraseMove[] = ["alternating", "sweep", "wave"];
 const GROOVE_RHYTHM: PhraseMove[] = ["alternating", "tilt-wave"];
 const QUIET_MOVES: PhraseMove[] = ["tilt-wave", "wave"];
 
@@ -126,6 +125,107 @@ function colorsForPhrase(
   };
 }
 
+function mixTowardWhite(color: Rgb, amount: number): Rgb {
+  const mix = clamp01(amount);
+  return {
+    r: clamp01(color.r + (1 - color.r) * mix),
+    g: clamp01(color.g + (1 - color.g) * mix),
+    b: clamp01(color.b + (1 - color.b) * mix),
+  };
+}
+
+function buildupStage(progress: number): 0 | 1 | 2 | 3 {
+  if (progress < 0.28) {
+    return 0;
+  }
+  if (progress < 0.55) {
+    return 1;
+  }
+  if (progress < 0.8) {
+    return 2;
+  }
+  return 3;
+}
+
+function colorsForBuildup(
+  palette: Rgb[],
+  progress: number,
+): PhraseCue["colors"] {
+  const primary = palette[0] ?? paletteColor(palette, 0);
+  const accent = palette[1] ?? paletteColor(palette, 1);
+  const white = palette[2] ?? paletteColor(palette, 2);
+  const late = clamp01((progress - 0.45) / 0.55);
+  return {
+    color: mixTowardWhite(primary, late * 0.42),
+    secondary: late > 0.45 ? white : accent,
+    wash: mixTowardWhite(primary, late * 0.28),
+    accent: white,
+  };
+}
+
+export function cueForBuildup(input: {
+  feel: PhraseFeel;
+  palette: Rgb[];
+  seed: number;
+  phraseIndex: number;
+  sectionStart: number;
+  progress: number;
+  previousBeamMove?: PhraseAction;
+}): PhraseCue {
+  const progress = clamp01(input.progress);
+  const stage = buildupStage(progress);
+  const hash = hashCue(
+    input.seed,
+    input.phraseIndex,
+    input.sectionStart,
+    input.feel,
+  );
+  const vocal = input.feel.vocal > 0.32;
+  const cast: PhraseCast = {
+    beams: true,
+    spots: stage >= 1 || vocal,
+    washes: true,
+    lasers: false,
+    bars: stage >= 1 || vocal || input.feel.hatRate > 0.28,
+  };
+  const beamLooks: PositionLook[] = ["aerial", "aerial", "fan", "cross"];
+  const spotLooks: PositionLook[] = ["center", "center", "aerial", "audience"];
+  const washLooks: PositionLook[] = ["floor", "floor", "audience", "floor"];
+  const beamMoves: PhraseMove[] =
+    stage === 0
+      ? ["tilt-wave"]
+      : stage === 1
+        ? ["tilt-wave", "sweep"]
+        : stage === 2
+          ? ["alternating", "sweep"]
+          : ["alternating"];
+  const intensity = clamp01(0.28 + progress * 0.62 + input.feel.energy * 0.06);
+  const beamAction = movingAction(beamMoves, hash, 6, input.previousBeamMove);
+
+  return {
+    scene: "build",
+    cast,
+    beamSlice: stage === 0 ? (hash % 2 === 0 ? "even" : "odd") : "all",
+    spotSlice: "all",
+    washSlice: "all",
+    beamLook: beamLooks[stage] ?? "aerial",
+    spotLook: vocal && stage < 2 ? "audience" : (spotLooks[stage] ?? "center"),
+    washLook: washLooks[stage] ?? "floor",
+    laserLook: "fan",
+    beamAction,
+    spotAction: stage >= 2 ? "alternating" : "hold",
+    washAction: "hold",
+    laserAction: "hold",
+    barPattern: stage === 0 ? "wash" : stage === 1 ? "chase" : "color-chase",
+    amplitude: clamp01(0.14 + progress * 0.22 + input.feel.flux * 0.05),
+    moveBeats: stage === 0 ? 8 : stage === 1 ? 4 : 2,
+    barBeats: stage === 0 ? 8 : stage === 1 ? 4 : stage === 2 ? 2 : 1,
+    intensity,
+    ...groupIntensities("build", cast, intensity, input.feel),
+    colors: colorsForBuildup(input.palette, progress),
+  };
+}
+
 export function sceneForPhrase(
   kind: SongSection["kind"],
   feel: PhraseFeel,
@@ -188,15 +288,6 @@ function castForScene(
       bars: true,
     };
   }
-  if (scene === "build") {
-    return {
-      beams: true,
-      spots: progress > 0.38 || feel.vocal > 0.35,
-      washes: true,
-      lasers: false,
-      bars: progress > 0.22 || feel.vocal > 0.3,
-    };
-  }
   if (scene === "vocal") {
     return {
       beams: hash % 5 === 0 && feel.energy > 0.45,
@@ -218,7 +309,7 @@ function castForScene(
   if (scene === "break") {
     return {
       beams: feel.energy > 0.34 || hash % 2 === 0,
-      spots: feel.vocal > 0.22,
+      spots: true,
       washes: true,
       lasers: false,
       bars: true,
@@ -236,17 +327,9 @@ function castForScene(
 function slicesForScene(
   scene: PhraseScene,
   hash: number,
-  progress: number,
 ): Pick<PhraseCue, "beamSlice" | "spotSlice" | "washSlice"> {
   if (scene === "drop") {
     return { beamSlice: "all", spotSlice: "all", washSlice: "all" };
-  }
-  if (scene === "build") {
-    return {
-      beamSlice: progress < 0.45 ? (hash % 2 === 0 ? "odd" : "even") : "all",
-      spotSlice: "all",
-      washSlice: "all",
-    };
   }
   if (scene === "vocal") {
     return {
@@ -314,14 +397,6 @@ function looksForPhrase(
       laserLook: pick(["fan", "cross"] as PositionLook[], hash, 5),
     };
   }
-  if (scene === "build") {
-    return {
-      beamLook: pick(["aerial", "fan", "cross"] as PositionLook[], hash, 1),
-      spotLook: "audience",
-      washLook: "floor",
-      laserLook: "fan",
-    };
-  }
   return {
     beamLook: pick(["fan", "cross", "audience"] as PositionLook[], hash, 1),
     spotLook: pick(["audience", "fan", "center"] as PositionLook[], hash, 3),
@@ -336,22 +411,8 @@ function actionsForPhrase(
   previousBeamAction: PhraseAction | undefined,
 ): Pick<PhraseCue, "beamAction" | "spotAction" | "washAction" | "laserAction"> {
   if (scene === "drop") {
-    const beamAction = movingAction(DROP_RHYTHM, hash, 6, previousBeamAction);
     return {
-      beamAction,
-      spotAction: hash % 2 === 0 ? "alternating" : "hold",
-      washAction: hash % 3 === 0 ? "alternating" : "hold",
-      laserAction: hash % 2 === 0 ? "hold" : "wave",
-    };
-  }
-  if (scene === "build") {
-    return {
-      beamAction: movingAction(
-        ["alternating", "tilt-wave"],
-        hash,
-        6,
-        previousBeamAction,
-      ),
+      beamAction: "alternating",
       spotAction: "hold",
       washAction: "hold",
       laserAction: "hold",
@@ -401,22 +462,18 @@ function barPatternForPhrase(
   if (scene === "sparse" || scene === "vocal") {
     return feel.hatRate > 0.35 ? "color-chase" : "wash";
   }
-  if (scene === "drop" || feel.hatRate > 0.55 || feel.kickRate > 0.7) {
+  if (scene === "drop") {
+    return pick(["color-chase", "chase"], hash, 10);
+  }
+  if (feel.hatRate > 0.55 || feel.kickRate > 0.7) {
     return pick(["color-chase", "chase", "alternating"], hash, 10);
   }
   return pick(["color-chase", "wash", "chase"], hash, 10);
 }
 
-function amplitudeForPhrase(
-  scene: PhraseScene,
-  feel: PhraseFeel,
-  progress: number,
-): number {
+function amplitudeForPhrase(scene: PhraseScene, feel: PhraseFeel): number {
   if (scene === "drop") {
-    return clamp01(0.34 + feel.energy * 0.16);
-  }
-  if (scene === "build") {
-    return clamp01(0.2 + progress * 0.18 + feel.flux * 0.06);
+    return clamp01(0.2 + feel.energy * 0.08);
   }
   if (scene === "sparse") {
     return clamp01(0.12 + feel.energy * 0.08);
@@ -427,16 +484,9 @@ function amplitudeForPhrase(
   return clamp01(0.18 + feel.density * 0.12);
 }
 
-function intensityForPhrase(
-  scene: PhraseScene,
-  feel: PhraseFeel,
-  progress: number,
-): number {
+function intensityForPhrase(scene: PhraseScene, feel: PhraseFeel): number {
   if (scene === "drop") {
     return clamp01(0.94 + feel.energy * 0.06);
-  }
-  if (scene === "build") {
-    return clamp01(0.58 + progress * 0.34 + feel.energy * 0.08);
   }
   if (scene === "sparse") {
     return clamp01(0.3 + feel.energy * 0.22 + feel.vocal * 0.08);
@@ -487,6 +537,9 @@ export function cueForPhrase(input: {
   progress: number;
   previousBeamMove?: PhraseAction;
 }): PhraseCue {
+  if (input.kind === "build-up") {
+    return cueForBuildup(input);
+  }
   const hash = hashCue(
     input.seed,
     input.phraseIndex,
@@ -503,17 +556,17 @@ export function cueForPhrase(input: {
   );
   const looks = looksForPhrase(scene, input.feel, hash);
   const actions = actionsForPhrase(scene, hash, input.previousBeamMove);
-  const intensity = intensityForPhrase(scene, input.feel, input.progress);
-  const drive = scene === "drop" || scene === "build";
+  const intensity = intensityForPhrase(scene, input.feel);
+  const drive = scene === "drop";
 
   return {
     scene,
     cast,
-    ...slicesForScene(scene, hash, input.progress),
+    ...slicesForScene(scene, hash),
     ...looks,
     ...actions,
     barPattern: barPatternForPhrase(scene, input.feel, hash),
-    amplitude: amplitudeForPhrase(scene, input.feel, input.progress),
+    amplitude: amplitudeForPhrase(scene, input.feel),
     moveBeats: drive ? (input.feel.hatRate > 0.5 ? 4 : 6) : 8,
     barBeats: input.feel.hatRate > 0.45 ? 2 : input.feel.energy > 0.55 ? 4 : 8,
     intensity,
