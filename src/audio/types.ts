@@ -106,7 +106,7 @@ export interface AudioAnalysis {
   durationSeconds: number;
   sampleRate: number;
   engine: {
-    rhythm: "essentia.js" | "dsp-fallback";
+    rhythm: "beatnet-onnx" | "dsp-fallback";
     features: "dsp";
     vocals: "silero-vad" | "heuristic-dsp" | "unavailable";
   };
@@ -134,6 +134,8 @@ export interface RhythmEstimate {
   bpm: number;
   bpmConfidence: number;
   beats: number[];
+  /** Bar-downbeat times when provided by BeatNet ONNX rhythm tracking. */
+  downbeats?: number[];
   onsets: number[];
-  engine: "essentia.js" | "dsp-fallback";
+  engine: "beatnet-onnx" | "dsp-fallback";
 }

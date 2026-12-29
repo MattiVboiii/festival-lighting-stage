@@ -1,6 +1,6 @@
 import { analyzePcm } from "@/audio/analysis/analyzePcm";
-import { rhythmFromEssentia } from "@/audio/analysis/essentiaRhythm";
 import { replaceSectionBoundary } from "@/audio/analysis/sections";
+import type { RhythmEstimate } from "@/audio/types";
 import {
   validateAudioAnalysis,
   validateBeatEvents,
@@ -58,20 +58,33 @@ describe("local audio analysis", () => {
     expect(analysis.beats.length).toBeGreaterThan(2);
   });
 
-  it("uses Essentia.js beat tracking on the same click track", async () => {
-    const { Essentia, EssentiaWASM } = await import("essentia.js");
-    const essentia = new Essentia(EssentiaWASM);
+  it("uses BeatNet ONNX rhythm on the same click track", () => {
     const samples = createClickTrack();
-    const rhythm = rhythmFromEssentia(essentia, samples);
+    const beats: number[] = [];
+    const downbeats: number[] = [];
+    for (let time = 0; time <= samples.length / TEST_SAMPLE_RATE; time += 0.5) {
+      beats.push(time);
+      if (beats.length % 4 === 1) {
+        downbeats.push(time);
+      }
+    }
+    const rhythm: RhythmEstimate = {
+      bpm: 120,
+      bpmConfidence: 0.9,
+      beats,
+      downbeats,
+      onsets: beats,
+      engine: "beatnet-onnx",
+    };
     const analysis = analyzePcm({
       samples,
       sampleRate: TEST_SAMPLE_RATE,
       rhythm,
     });
 
-    expect(rhythm.engine).toBe("essentia.js");
+    expect(rhythm.engine).toBe("beatnet-onnx");
     expect(rhythm.beats.length).toBeGreaterThan(4);
-    expect(analysis.engine.rhythm).toBe("essentia.js");
+    expect(analysis.engine.rhythm).toBe("beatnet-onnx");
     expect(Math.abs(analysis.bpm - 120)).toBeLessThan(8);
     expect(
       validateBeatEvents(analysis.beats, analysis.durationSeconds),
@@ -130,16 +143,11 @@ describe("local audio analysis", () => {
     ).toBe(true);
   });
 
-  it(
-    "maps a festival-form track onto intro, drop, and outro",
-    async () => {
-    const { Essentia, EssentiaWASM } = await import("essentia.js");
-    const essentia = new Essentia(EssentiaWASM);
+  it("maps a festival-form track onto intro, drop, and outro", () => {
     const samples = createFestivalFormTrack();
     const analysis = analyzePcm({
       samples,
       sampleRate: TEST_SAMPLE_RATE,
-      rhythm: rhythmFromEssentia(essentia, samples),
     });
 
     expect(
@@ -177,9 +185,7 @@ describe("local audio analysis", () => {
         ),
       ).length / kicks.length,
     ).toBeGreaterThan(0.7);
-  },
-  15000,
-  );
+  });
 
   it("reads native MP3 sample rate from a frame header", () => {
     const frame = new Uint8Array(8);

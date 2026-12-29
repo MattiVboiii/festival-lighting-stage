@@ -279,7 +279,7 @@ function pushIoI(intervals: number[], gap: number, minGap: number, maxGap: numbe
   }
 }
 
-function tempoFromInterOnsetIntervals(
+export function tempoFromInterOnsetIntervals(
   peakTimes: number[],
   minBpm = 68,
   maxBpm = 220,
@@ -1057,14 +1057,57 @@ function tempoScore(input: {
         : input.bpm >= 90
           ? 1.02
           : 0.9;
-  const essentiaBias =
-    input.rhythm.engine === "essentia.js" &&
+  const beatNetBias =
+    input.rhythm.engine === "beatnet-onnx" &&
     Math.abs(input.bpm - input.rhythm.bpm) < 1.5
       ? 1.08
       : 1;
   return (
-    origin.score * (0.5 + kickAgreement) * closeness * danceBias * essentiaBias
+    origin.score * (0.5 + kickAgreement) * closeness * danceBias * beatNetBias
   );
+}
+
+/** Light tempo octave check when BeatNet already supplied beat/downbeat times. */
+export function finalizeBeatNetRhythm(input: {
+  rhythm: RhythmEstimate;
+  features: FrameFeatures;
+  durationSeconds: number;
+}): RhythmEstimate {
+  const kicks = detectKickTimes(input.features);
+  const seed =
+    bpmFromBeatTimesForRhythm(input.rhythm.beats) || input.rhythm.bpm;
+  const bpm =
+    seed > 0
+      ? disambiguateTempoOctave({
+          bpm: seed,
+          features: input.features,
+          kickTimes:
+            kicks.length >= 12 ? kicks : input.rhythm.beats.slice(0, 220),
+          durationSeconds: input.durationSeconds,
+        })
+      : input.rhythm.bpm;
+  return {
+    ...input.rhythm,
+    bpm,
+    bpmConfidence: Math.max(input.rhythm.bpmConfidence, 0.48),
+  };
+}
+
+function bpmFromBeatTimesForRhythm(beats: number[]): number {
+  const fromIoI = tempoFromInterOnsetIntervals(beats, 65, 220);
+  if (fromIoI) {
+    return fromIoI;
+  }
+  if (beats.length < 2) {
+    return 0;
+  }
+  const intervals: number[] = [];
+  for (let index = 1; index < beats.length; index += 1) {
+    intervals.push((beats[index] ?? 0) - (beats[index - 1] ?? 0));
+  }
+  intervals.sort((a, b) => a - b);
+  const median = intervals[Math.floor(intervals.length / 2)] ?? 0;
+  return median > 0 ? 60 / median : 0;
 }
 
 function tempoRefinementScore(input: {
